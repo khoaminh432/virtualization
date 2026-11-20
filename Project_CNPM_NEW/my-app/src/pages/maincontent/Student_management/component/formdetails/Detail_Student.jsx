@@ -1,208 +1,81 @@
 import React, { useState } from 'react';
+import AddStudent from '../addStudent';
 import './style.css';
-import { Student } from './../../../../../models/Student';
 
-function formatDate(d) {
-  if (!d) return 'N/A';
-  const date = d instanceof Date ? d : new Date(d);
-  if (isNaN(date.getTime())) return 'N/A';
-  return date.toLocaleDateString();
-}
-
-function Detail_Student({ tempStudent = new Student(), backToList = () => {} }) {
-  // Ensure we work with plain Student instance
+function DetailStudent({ tempStudent, backToList, onSave, onDelete }) {
   const [editing, setEditing] = useState(false);
-  const [student, setStudent] = useState(tempStudent);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleBack = () => backToList();
-
-  const handleEditToggle = () => setEditing(v => !v);
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setStudent(prev => ({ ...prev, [name]: value }));
+  const handleDelete = async () => {
+    if (!window.confirm(`Xóa học sinh ${tempStudent.name || tempStudent.student_id}? Lịch sử đón trả liên quan cũng sẽ bị xóa.`)) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await onDelete(tempStudent.student_id);
+    } catch (err) {
+      console.error('Không thể xóa học sinh:', err);
+      setError(err.response?.data?.message || 'Không thể xóa học sinh. Vui lòng thử lại.');
+      setDeleting(false);
+    }
   };
 
-  const handleSave = () => {
-    setEditing(false);
-    // If you need to persist, call API or lift state up (not implemented here)
-    console.log('Saved student (local only):', student);
-  };
+  if (editing) {
+    return <AddStudent student={tempStudent} onSave={onSave} onClose={() => setEditing(false)} />;
+  }
+
+  const sections = [
+    { title: 'Thông tin cá nhân', fields: [
+      ['Họ và tên', tempStudent.name], ['Mã học sinh', tempStudent.student_id],
+      ['Giới tính', tempStudent.gender],
+    ] },
+    { title: 'Thông tin học tập', fields: [
+      ['Lớp', tempStudent.class_name], ['Trường', tempStudent.school_name],
+      ['Tuyến', tempStudent.route_name || tempStudent.route_id],
+    ] },
+    { title: 'Thông tin phụ huynh', fields: [
+      ['Mã phụ huynh', tempStudent.parent_id], ['Họ tên', tempStudent.parent_name],
+      ['Số điện thoại', tempStudent.parent_phone], ['Email', tempStudent.parent_email],
+    ] },
+    { title: 'Thông tin điểm dừng', fields: [
+      ['Mã điểm đón', tempStudent.stop_id], ['Điểm đón', tempStudent.pickup_stop_name],
+      ['Địa chỉ điểm đón', tempStudent.pickup_address], ['Mã điểm trả', tempStudent.dropoff_stop_id],
+      ['Điểm trả', tempStudent.dropoff_stop_name], ['Địa chỉ điểm trả', tempStudent.dropoff_address],
+    ] },
+  ];
 
   return (
     <div className="container-detail-student">
       <div className="header-detail-student">
-        <button className="btn-back-icon" onClick={handleBack}>← Quay lại</button>
+        <button className="btn-back-icon" disabled={deleting} onClick={backToList}>← Quay lại</button>
         <h1>Chi tiết học sinh</h1>
-        <div className="student-id">ID: {student.student_id ?? 'N/A'}</div>
+        <div className="student-id">ID: {tempStudent.student_id ?? 'N/A'}</div>
       </div>
-
       <div className="content">
-        {/* Personal Info */}
-        <section className="info-card">
-          <h2 className="card-title">Thông tin cá nhân</h2>
-          <div className="info-grid">
-            <div className="info-item">
-              <span className="info-label">Họ và tên</span>
-              {editing ? (
-                <input name="full_name" className="info-input" value={student.full_name ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value">{student.full_name || 'N/A'}</span>
-              )}
+        {sections.map(section => (
+          <section className="info-card" key={section.title}>
+            <h2 className="card-title">{section.title}</h2>
+            <div className="info-grid">
+              {section.fields.map(([label, value]) => (
+                <div className="info-item" key={label}>
+                  <span className="info-label">{label}</span>
+                  <span className="info-value">{value || 'N/A'}</span>
+                </div>
+              ))}
             </div>
-
-            <div className="info-item">
-              <span className="info-label">Mã học sinh</span>
-              {editing ? (
-                <input name="student_code" className="info-input" value={student.student_code ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value">{student.student_code || 'N/A'}</span>
-              )}
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Giới tính</span>
-              {editing ? (
-                <select name="gender" value={student.gender ?? ''} onChange={handleChange} className="info-input">
-                  <option value="">Chọn</option>
-                  <option value="male">Nam</option>
-                  <option value="female">Nữ</option>
-                  <option value="other">Khác</option>
-                </select>
-              ) : (
-                <span className="info-value">{student.gender || 'N/A'}</span>
-              )}
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Ngày sinh</span>
-              {editing ? (
-                <input name="date_of_birth" type="date" className="info-input"
-                  value={student.date_of_birth ? (new Date(student.date_of_birth)).toISOString().slice(0,10) : ''}
-                  onChange={handleChange}
-                />
-              ) : (
-                <span className="info-value">{formatDate(student.date_of_birth)}</span>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Contact Info */}
-        <section className="info-card">
-          <h2 className="card-title">Thông tin liên hệ</h2>
-          <div className="info-grid">
-            <div className="info-item full-width">
-              <span className="info-label">Địa chỉ</span>
-              {editing ? (
-                <input name="home_address" className="info-input" value={student.home_address ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value">{student.home_address || 'N/A'}</span>
-              )}
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Số điện thoại</span>
-              {editing ? (
-                <input name="phone" className="info-input" value={student.phone ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value">{student.phone || 'N/A'}</span>
-              )}
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Email</span>
-              {editing ? (
-                <input name="email" className="info-input" value={student.email ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value" style={{ wordBreak: 'break-word' }}>{student.email || 'N/A'}</span>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Academic Info */}
-        <section className="info-card">
-          <h2 className="card-title">Thông tin học tập</h2>
-          <div className="info-grid">
-            <div className="info-item">
-              <span className="info-label">Lớp</span>
-              {editing ? (
-                <input name="class_name" className="info-input" value={student.class_name ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value">{student.class_name || 'N/A'}</span>
-              )}
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Trường</span>
-              {editing ? (
-                <input name="school_name" className="info-input" value={student.school_name ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value">{student.school_name || 'N/A'}</span>
-              )}
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Tuyến</span>
-              <span className="info-value">{student.route ?? student.route_id ?? 'N/A'}</span>
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Giờ đón</span>
-              <span className="info-value">{student.pickupTime ?? 'N/A'}</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Parent Info */}
-        <section className="info-card">
-          <h2 className="card-title">Thông tin phụ huynh</h2>
-          <div className="info-grid">
-            <div className="info-item">
-              <span className="info-label">Họ tên</span>
-              {editing ? (
-                <input name="parent_name" className="info-input" value={student.parent_name ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value">{student.parent_name || 'N/A'}</span>
-              )}
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Số điện thoại</span>
-              {editing ? (
-                <input name="parent_phone" className="info-input" value={student.parent_phone ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value">{student.parent_phone || 'N/A'}</span>
-              )}
-            </div>
-
-            <div className="info-item">
-              <span className="info-label">Email</span>
-              {editing ? (
-                <input name="parent_email" className="info-input" value={student.parent_email ?? ''} onChange={handleChange} />
-              ) : (
-                <span className="info-value" style={{ wordBreak: 'break-word' }}>{student.parent_email || 'N/A'}</span>
-              )}
-            </div>
-          </div>
-        </section>
+          </section>
+        ))}
+        {error && <p className="error-text" role="alert">{error}</p>}
       </div>
-
       <div className="btn-group">
-        <button className="btn btn-secondary" onClick={handleBack}>Quay lại</button>
-
-        {!editing ? (
-          <button className="btn btn-primary" onClick={handleEditToggle}>Chỉnh sửa</button>
-        ) : (
-          <>
-            <button className="btn btn-primary" onClick={handleSave}>Lưu</button>
-            <button className="btn btn-secondary" onClick={() => { setStudent(tempStudent); setEditing(false); }}>Hủy</button>
-          </>
-        )}
+        <button className="btn btn-secondary" disabled={deleting} onClick={backToList}>Quay lại</button>
+        <button className="btn btn-primary" disabled={deleting} onClick={() => setEditing(true)}>Chỉnh sửa</button>
+        <button className="btn btn-secondary" disabled={deleting} onClick={handleDelete}>
+          {deleting ? 'Đang xóa...' : 'Xóa học sinh'}
+        </button>
       </div>
     </div>
   );
 }
 
-export default Detail_Student;
+export default DetailStudent;

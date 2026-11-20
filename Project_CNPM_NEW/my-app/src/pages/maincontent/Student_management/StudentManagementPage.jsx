@@ -1,9 +1,9 @@
 import TempStudent from "./component/Student";
 import Style from "./../styleMain.module.css";
-import React, { useRef,useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import "./style.css";
 import "./../searchbar.css";
-import { defaultStudents } from "../../../models/Student";
+import studentAPI from "../../../api/studentAPI";
 import DetailStudent from "./component/formdetails/Detail_Student";
 import AddStudent from "./component/addStudent";
 
@@ -24,24 +24,81 @@ function renderStudentsTable(students, onDetails) {
 }
 function StudentManagementPage() {
   const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [showaddstudent, setShowAddStudent] = useState(false);
   const [filter, setFilter] = useState('all'); // filter by route
   const [searchQuery, setSearchQuery] = useState(''); // search by name
-  const [pagestudent, setPageStudent] = useState({}); // page state: default, detail
-  const boxRef = useRef(null);
-
-  const showgrid = () => {
-    boxRef.current.style.display = "grid";
-  };
-  const showdetail = () => {
-    boxRef.current.style.display = "flex";
-  }
+  const [pagestudent, setPageStudent] = useState({key: "default", value: null}); // page state: default, detail
   useEffect(() => {
-    // ví dụ: lấy từ API hoặc dữ liệu tĩnh
-    
-    setStudents(defaultStudents);
-    setPageStudent({key: "default", value: null});
+    let active = true;
+    studentAPI.getAllStudents()
+      .then((response) => {
+        if (response.data?.success === false || !Array.isArray(response.data?.data)) {
+          throw new Error("Dữ liệu học sinh không hợp lệ");
+        }
+        if (active) setStudents(response.data.data);
+      })
+      .catch((err) => {
+        console.error("Không thể tải danh sách học sinh:", err);
+        if (active) setError("Không thể tải danh sách học sinh. Vui lòng thử lại sau.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
+
+  const refreshStudents = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await studentAPI.getAllStudents();
+      if (response.data?.success === false || !Array.isArray(response.data?.data)) {
+        throw new Error('Dữ liệu học sinh không hợp lệ');
+      }
+      setStudents(response.data.data);
+    } catch (err) {
+      console.error('Không thể tải lại danh sách học sinh:', err);
+      setError('Đã lưu thay đổi nhưng không thể tải lại danh sách học sinh. Vui lòng tải lại trang.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveStudent = async (data, studentId) => {
+    const response = studentId != null
+      ? await studentAPI.updateStudent(studentId, data)
+      : await studentAPI.createStudent(data);
+    if (response.data?.success !== true) {
+      throw new Error('API không xác nhận lưu học sinh');
+    }
+    setShowAddStudent(false);
+    setPageStudent({key: 'default', value: null});
+    setFilter('all');
+    setSearchQuery('');
+    await refreshStudents();
+  };
+
+  const handleDeleteStudent = async (id) => {
+    const response = await studentAPI.deleteStudent(id);
+    if (response.data?.success !== true) {
+      throw new Error('API không xác nhận xóa học sinh');
+    }
+    setPageStudent({key: 'default', value: null});
+    setFilter('all');
+    await refreshStudents();
+  };
+
+  const routes = useMemo(() => {
+    const byId = new Map();
+    students.forEach((student) => {
+      if (student.route_id != null) {
+        byId.set(String(student.route_id), student.route_name || String(student.route_id));
+      }
+    });
+    return Array.from(byId, ([id, name]) => ({ id, name }));
+  }, [students]);
 
   // filter + search logic
   const filteredStudents = useMemo(() => {
@@ -49,15 +106,15 @@ function StudentManagementPage() {
 
     // filter by route
     if (filter !== 'all') {
-      result = result.filter(s => s.route_id === filter);
+      result = result.filter(s => s.route_id != null && String(s.route_id) === filter);
     }
 
     // search by name or id
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
       result = result.filter(s => 
-        s.full_name.toLowerCase().includes(q) || 
-        s.student_id.includes(q)
+        (s.name || '').toLowerCase().includes(q) ||
+        String(s.student_id ?? '').toLowerCase().includes(q)
       );
     }
 
@@ -74,7 +131,7 @@ function StudentManagementPage() {
             <p className="description">Quản lý và theo dõi danh sách học sinh đi xe buýt</p>
           </div>
           <div>
-            <button style={{ color: "white" }} onClick={()=>handleAddStudent(true)}>➕ Thêm Học Sinh</button>
+            <button style={{ color: "white" }} disabled={loading} onClick={()=>handleAddStudent(true)}>➕ Thêm Học Sinh</button>
           </div>
         </div>
       </header>
@@ -103,17 +160,15 @@ function StudentManagementPage() {
             onChange={(e) => setFilter(e.target.value)}
           >
             <option value="all">Tất cả tuyến xe</option>
-            <option value="Tuyến 1">Tuyến 1</option>
-            <option value="Tuyến 2">Tuyến 2</option>
-            <option value="Tuyến 3">Tuyến 3</option>
-            <option value="Tuyến 4">Tuyến 4</option>
+            {routes.map(route => <option key={route.id} value={route.id}>{route.name}</option>)}
           </select>
         </div>
       </div>
 
       {/* Card Grid - renders filtered students dynamically */}
-      <div className="card-grid" ref={boxRef}>
-        {handleSwitchPage()}
+      <div className="card-grid" style={{ display: pagestudent.key === 'detail' ? 'flex' : 'grid' }}>
+        {loading ? <p role="status">Đang tải danh sách học sinh...</p> :
+          error ? <p role="alert">{error}</p> : handleSwitchPage()}
       </div>
       </>
     )
@@ -121,7 +176,9 @@ function StudentManagementPage() {
   function handleSwitchPage(){
     switch(pagestudent.key){
       case "detail":
-        return <DetailStudent tempStudent={pagestudent.value} backToList={goBackToList}/>;
+        return <DetailStudent tempStudent={pagestudent.value} backToList={goBackToList}
+          onSave={(data) => handleSaveStudent(data, pagestudent.value.student_id)}
+          onDelete={handleDeleteStudent}/>;
       default:
         return renderStudentsTable(filteredStudents, handleStudentDetails);
     }
@@ -134,12 +191,9 @@ function StudentManagementPage() {
   
 
   const handleStudentDetails = (student) => {
-    showdetail()
     setPageStudent({key: "detail", value: student});
-    console.log('View details for student', pagestudent);
   };
   const goBackToList = () => {
-    showgrid()
     setPageStudent({key: "default", value: null});
   }
   return (
@@ -147,7 +201,7 @@ function StudentManagementPage() {
       {/* Header */}
       {!showaddstudent && showDefaultPage()}
       {showaddstudent && <>
-      <AddStudent onClose={handleAddStudent}/>
+      <AddStudent onSave={(data) => handleSaveStudent(data)} onClose={() => handleAddStudent(false)}/>
       </>}
     </div>
   );

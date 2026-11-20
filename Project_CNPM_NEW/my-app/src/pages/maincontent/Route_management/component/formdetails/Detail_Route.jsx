@@ -1,102 +1,166 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from 'react';
 import './detail_route.css';
-/*
-  React component: RouteDetail
-  - props:
-      route: Route instance or plain object with route fields
-      onSave(updatedRouteObject) => callback when save pressed
-      onClose() => close/detail back callback
-*/
+import routeAPI from '../../../../../api/routeAPI';
+import StopForm from '../StopForm';
 
-export function RouteDetail({ route = {}, onSave = () => {}, onClose = () => {} }) {
+export function RouteDetail({ route, onSave, onDelete, onClose }) {
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState(route);
+  const [form, setForm] = useState({
+    route_name: route.route_name ?? '',
+    start_point: route.start_point ?? '',
+    end_point: route.end_point ?? '',
+    planned_start: route.planned_start?.slice(0, 5) ?? '',
+    planned_end: route.planned_end?.slice(0, 5) ?? '',
+    status: route.status ?? '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [stops, setStops] = useState([]);
+  const [loadingStops, setLoadingStops] = useState(true);
+  const [hasLoadedStops, setHasLoadedStops] = useState(false);
+  const [stopsError, setStopsError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [position, setPosition] = useState('');
+  const [addingStop, setAddingStop] = useState(false);
+  const [stopMessage, setStopMessage] = useState('');
+  const change = event => setForm(previous => ({ ...previous, [event.target.name]: event.target.value }));
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
+  useEffect(() => {
+    let active = true;
+    setLoadingStops(true);
+    setStopsError('');
+    routeAPI.getRouteStops(route.route_id)
+      .then(response => {
+        if (!Array.isArray(response.data)) throw new Error('Dữ liệu điểm dừng không hợp lệ');
+        if (active) {
+          setStops(response.data);
+          setHasLoadedStops(true);
+          setPosition('');
+        }
+      })
+      .catch(err => {
+        console.error('Không thể tải điểm dừng của tuyến:', err);
+        if (active) setStopsError('Không thể tải điểm dừng của tuyến.');
+      })
+      .finally(() => { if (active) setLoadingStops(false); });
+    return () => { active = false; };
+  }, [route.route_id, revision]);
+
+  const addStop = async stop => {
+    setAddingStop(true);
+    setStopMessage('');
+    try {
+      await routeAPI.addRouteStop(route.route_id, {
+        ...stop,
+        position: position === '' ? stops.length + 1 : Number(position),
+        expected_stop_ids: stops.map(item => item.stop_id),
+      });
+      setStopMessage('Đã thêm điểm dừng.');
+      setRevision(value => value + 1);
+    } finally {
+      setAddingStop(false);
+    }
   };
 
-  const handleSave = () => {
-    // basic validation could be added here
-    setEditing(false);
-    onSave({ ...form });
+  const save = async event => {
+    event.preventDefault();
+    if (!form.route_name.trim()) {
+      setError('Vui lòng nhập tên tuyến.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onSave({
+        route_name: form.route_name.trim(),
+        start_point: form.start_point.trim() || null,
+        end_point: form.end_point.trim() || null,
+        planned_start: form.planned_start || null,
+        planned_end: form.planned_end || null,
+        status: form.status || null,
+      });
+    } catch (err) {
+      console.error('Không thể cập nhật tuyến:', err);
+      setError(err.response?.data?.message || 'Không thể cập nhật tuyến. Vui lòng thử lại.');
+      setSaving(false);
+    }
   };
-
-  const handleCancel = () => {
-    // reset form to original route values and exit edit mode
+  const remove = async () => {
+    if (!window.confirm(`Xóa tuyến ${route.route_name || route.route_id}?`)) return;
+    setSaving(true);
+    setError('');
+    try {
+      await onDelete();
+    } catch (err) {
+      console.error('Không thể xóa tuyến:', err);
+      setError(err.response?.data?.message || 'Không thể xóa tuyến. Vui lòng thử lại.');
+      setSaving(false);
+    }
+  };
+  const cancel = () => {
+    setForm({
+      route_name: route.route_name ?? '',
+      start_point: route.start_point ?? '',
+      end_point: route.end_point ?? '',
+      planned_start: route.planned_start?.slice(0, 5) ?? '',
+      planned_end: route.planned_end?.slice(0, 5) ?? '',
+      status: route.status ?? '',
+    });
+    setError('');
     setEditing(false);
   };
 
   return (
-    // overlay wrapper (covers entire screen)
-    <div className="route-detail-overlay" role="dialog" aria-modal="true">
-      {/* centered modal */}
+    <div className="route-detail-overlay" role="dialog" aria-modal="true" aria-label="Chi tiết tuyến xe">
       <div className="route-detail-card">
-        <div className="header">
-          <h3 style={{ margin: 0 }}>{form.route_name || "Chi tiết tuyến"}</h3>
+        <div className="header"><h3>Chi tiết tuyến xe</h3></div>
+        <form onSubmit={save}>
+          <div className="form-grid">
+            <div><label className="label" htmlFor="detail-route-id">Mã tuyến</label><input id="detail-route-id" className="input" value={route.route_id} disabled /></div>
+            <div><label className="label" htmlFor="detail-route-name">Tên tuyến</label><input id="detail-route-name" name="route_name" className="input" value={form.route_name} onChange={change} maxLength={100} disabled={!editing || saving} required /></div>
+            <div><label className="label" htmlFor="detail-start">Điểm bắt đầu</label><input id="detail-start" name="start_point" className="input" value={form.start_point} onChange={change} maxLength={150} disabled={!editing || saving} /></div>
+            <div><label className="label" htmlFor="detail-end">Điểm kết thúc</label><input id="detail-end" name="end_point" className="input" value={form.end_point} onChange={change} maxLength={150} disabled={!editing || saving} /></div>
+            <div><label className="label" htmlFor="detail-start-time">Thời gian bắt đầu</label><input id="detail-start-time" type="time" name="planned_start" className="input" value={form.planned_start} onChange={change} disabled={!editing || saving} /></div>
+            <div><label className="label" htmlFor="detail-end-time">Thời gian kết thúc</label><input id="detail-end-time" type="time" name="planned_end" className="input" value={form.planned_end} onChange={change} disabled={!editing || saving} /></div>
+            <div><label className="label" htmlFor="detail-count">Số học sinh theo điểm đón</label><input id="detail-count" className="input" value={route.student_count ?? 'N/A'} disabled /></div>
+            <div><label className="label" htmlFor="detail-status">Trạng thái</label>
+              <select id="detail-status" name="status" className="input" value={form.status} onChange={change} disabled={!editing || saving}>
+                <option value="">Chưa có</option><option value="Đang hoạt động">Đang hoạt động</option>
+                <option value="Ngưng hoạt động">Ngưng hoạt động</option><option value="Bảo trì">Bảo trì</option>
+              </select>
+            </div>
+          </div>
+          {error && <p role="alert">{error}</p>}
           <div className="action-group">
-            <button onClick={onClose} className="btn btn-secondary">Đóng</button>
-            {!editing ? (
-              <button onClick={() => setEditing(true)} className="btn btn-primary">Sửa</button>
-            ) : (
+            <button type="button" className="btn btn-secondary" disabled={saving || addingStop} onClick={editing ? cancel : onClose}>{editing ? 'Hủy' : 'Đóng'}</button>
+            {editing ? <button type="submit" className="btn btn-primary" disabled={saving || addingStop}>{saving ? 'Đang lưu...' : 'Lưu'}</button> :
               <>
-                <button onClick={handleSave} className="btn btn-primary">Lưu</button>
-                <button onClick={handleCancel} className="btn btn-secondary">Hủy</button>
-              </>
-            )}
+                <button type="button" className="btn btn-primary" disabled={saving || addingStop} onClick={() => setEditing(true)}>Sửa</button>
+                <button type="button" className="btn btn-secondary" disabled={saving || addingStop} onClick={remove}>Xóa tuyến</button>
+              </>}
           </div>
-        </div>
-
-        <div className="form-grid">
-          <div>
-            <label className="label">Mã tuyến</label>
-            <input name="route_code" value={form.route_code} onChange={handleChange} disabled={!editing} className="input" />
-          </div>
-
-          <div>
-            <label className="label">Số học sinh</label>
-            <input name="total_students" value={form.total_students} onChange={handleChange} disabled={!editing} className="input" />
-          </div>
-
-          <div>
-            <label className="label">Điểm bắt đầu</label>
-            <input name="start_location" value={form.start_location} onChange={handleChange} disabled={!editing} className="input" />
-          </div>
-
-          <div>
-            <label className="label">Điểm kết thúc</label>
-            <input name="end_location" value={form.end_location} onChange={handleChange} disabled={!editing} className="input" />
-          </div>
-
-          <div>
-            <label className="label">Thời gian bắt đầu</label>
-            <input name="planned_start" value={form.planned_start} onChange={handleChange} disabled={!editing} className="input" />
-          </div>
-
-          <div>
-            <label className="label">Thời gian kết thúc</label>
-            <input name="planned_end" value={form.planned_end} onChange={handleChange} disabled={!editing} className="input" />
-          </div>
-
-          <div>
-            <label className="label">Khoảng cách (km)</label>
-            <input name="distance_km" value={form.distance_km} onChange={handleChange} disabled={!editing} className="input" />
-          </div>
-
-          <div>
-            <label className="label">Ước tính thời lượng (phút)</label>
-            <input name="estimated_duration_minutes" value={form.estimated_duration_minutes} onChange={handleChange} disabled={!editing} className="input" />
-          </div>
-
-          <div className="full-row">
-            <label className="label">Trạng thái</label>
-            <select name="status" value={form.status} onChange={handleChange} disabled={!editing} className="input">
-              <option value="active">Hoạt động</option>
-              <option value="inactive">Không hoạt động</option>
-            </select>
-          </div>
-        </div>
+        </form>
+        <section>
+          <h3>Điểm dừng từ điểm bắt đầu đến điểm kết thúc</h3>
+          {loadingStops && <p role="status">Đang tải điểm dừng...</p>}
+          {stopsError && <div role="alert">{stopsError}</div>}
+          <button type="button" disabled={loadingStops || addingStop} onClick={() => setRevision(value => value + 1)}>Tải lại điểm dừng</button>
+          {hasLoadedStops && (
+            <>
+              {!loadingStops && !stopsError && (stops.length ? <ol>{stops.map(stop => <li key={stop.stop_id}>{stop.stop_name || stop.stop_id} — {stop.address || 'Chưa có địa chỉ'}</li>)}</ol> : <p>Chưa có điểm dừng.</p>)}
+              <p>Điểm dừng được lưu bằng địa chỉ; chưa có tọa độ để hiển thị trên bản đồ.</p>
+              <StopForm disabled={saving || addingStop || loadingStops || Boolean(stopsError)} onAdd={addStop}>
+                <label>Vị trí trong tuyến
+                  <select className="input" value={position || String(stops.length + 1)} onChange={event => setPosition(event.target.value)} disabled={saving || addingStop || loadingStops || Boolean(stopsError)}>
+                    {stops.map((stop, index) => <option key={stop.stop_id} value={index + 1}>Trước {stop.stop_name || stop.stop_id}</option>)}
+                    <option value={stops.length + 1}>Sau điểm dừng cuối</option>
+                  </select>
+                </label>
+              </StopForm>
+            </>
+          )}
+          {stopMessage && <p role="status">{stopMessage}</p>}
+        </section>
       </div>
     </div>
   );

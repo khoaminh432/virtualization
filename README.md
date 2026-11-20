@@ -15,7 +15,7 @@ Quy trình gồm:
 3. Build Docker image cho backend và frontend.
 4. Push image lên GitHub Container Registry (GHCR) khi code được push vào
    `main`.
-5. Deploy lên máy chủ qua SSH nếu bật biến `ENABLE_DEPLOY`.
+5. Deploy frontend lên Vercel nếu bật biến `ENABLE_VERCEL_DEPLOY`.
 
 ## Khi nào workflow chạy?
 
@@ -82,25 +82,22 @@ gian build ở các lần chạy sau.
 
 ## CD và deploy production
 
-Job deploy chỉ chạy khi đồng thời thỏa mãn:
+Job Vercel chỉ chạy khi đồng thời thỏa mãn:
 
-- workflow không phải Pull Request;
 - branch là `main`;
-- repository variable `ENABLE_DEPLOY` có giá trị `true`;
-- các job kiểm thử và build image đã thành công.
+- repository variable `ENABLE_VERCEL_DEPLOY` có giá trị `true`;
+- các job kiểm thử và Docker build đã thành công.
 
-Deploy sử dụng:
+Deploy Vercel sử dụng:
 
 - GitHub Environment: `production`;
-- SSH tới máy chủ đích;
-- file `docker-compose.prod.yml`;
-- image backend/frontend đã publish trên GHCR.
+- Vercel frontend project;
+- source directory `Project_CNPM_NEW/my-app`.
 
 File Compose production nằm tại
 [`Project_CNPM_NEW/docker-compose.prod.yml`](./Project_CNPM_NEW/docker-compose.prod.yml).
-File này chạy ba service:
+File này chạy hai service:
 
-- `db`: MySQL 8.0;
 - `backend`: image backend từ GHCR;
 - `frontend`: image frontend từ GHCR.
 
@@ -112,9 +109,9 @@ Vào **Settings → Secrets and variables → Actions → Variables** và tạo:
 
 | Tên | Giá trị |
 | --- | --- |
-| `ENABLE_DEPLOY` | `true` để bật deploy tự động |
+| `ENABLE_VERCEL_DEPLOY` | `true` để bật deploy frontend lên Vercel |
 
-Để tắt deploy, đổi giá trị thành `false` hoặc xóa biến này.
+Để tắt Vercel deploy, đổi giá trị thành `false` hoặc xóa biến này.
 
 ### GitHub Environment
 
@@ -133,13 +130,11 @@ Tạo các secret cần thiết trong Environment `production` hoặc repository
 
 | Secret | Ý nghĩa |
 | --- | --- |
-| `DEPLOY_HOST` | IP hoặc hostname máy chủ |
-| `DEPLOY_USER` | Tài khoản SSH |
-| `DEPLOY_SSH_KEY` | Private SSH key dùng để đăng nhập |
-| `DEPLOY_PATH` | Đường dẫn tới thư mục chứa `docker-compose.prod.yml` |
-| `GHCR_PULL_TOKEN` | PAT có quyền `read:packages` nếu image GHCR private |
+| `VERCEL_TOKEN` | Token deploy frontend |
+| `VERCEL_ORG_ID` | Vercel organization/team ID |
+| `VERCEL_PROJECT_ID` | Vercel frontend project ID |
 
-Private key chỉ được lưu trong GitHub Secrets, không commit vào repository.
+Các secret chỉ được lưu trong GitHub Secrets, không commit vào repository.
 
 ## Chuẩn bị máy chủ deploy
 
@@ -228,6 +223,28 @@ docker compose build
 
 Nếu backend hoặc frontend test thất bại, job Docker và deploy sẽ không được
 thực hiện.
+
+### Deploy frontend lên Vercel bằng GitHub Actions
+
+Workflow root cũng có job `deploy-vercel`. Job này chạy sau khi frontend test,
+build và Docker validation thành công khi:
+
+- push vào nhánh `main`;
+- repository variable `ENABLE_VERCEL_DEPLOY` có giá trị `true`;
+- đã cấu hình Vercel project cho thư mục `Project_CNPM_NEW/my-app`.
+
+Cấu hình trong **Settings → Secrets and variables → Actions**:
+
+| Tên | Loại | Ý nghĩa |
+| --- | --- | --- |
+| `ENABLE_VERCEL_DEPLOY` | Variable | Đặt `true` để bật deploy production |
+| `VERCEL_TOKEN` | Secret | Token deploy của Vercel |
+| `VERCEL_ORG_ID` | Secret | Vercel organization/team ID |
+| `VERCEL_PROJECT_ID` | Secret | ID project frontend |
+
+Đặt `REACT_APP_API_URL` trong Environment Variables của Vercel frontend để
+frontend gọi đúng backend production. Các secret database chỉ được đặt ở
+backend project, không đưa vào biến `REACT_APP_*`.
 
 ## Lưu ý vận hành
 

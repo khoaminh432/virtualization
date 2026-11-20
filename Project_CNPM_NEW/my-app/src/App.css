@@ -46,9 +46,17 @@ body {
   
 }
 
+.login-image {
+  width: min(800px, 55vw);
+  flex-shrink: 0;
+}
+
 .login-image img {
-  width: 800px;
-  margin-left: 50px;
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 600px;
+  object-fit: contain;
 }
 
 .login-form {

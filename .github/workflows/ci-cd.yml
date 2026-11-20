@@ -2,9 +2,9 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main, staging ]
+    branches: [ main, master, staging ]
   pull_request:
-    branches: [ main, staging ]
+    branches: [ main, master, staging ]
   workflow_dispatch:
 
 concurrency:
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 1. Kiểm thử Backend (nếu có thư mục backend riêng)
+  # 1. Kiểm thử backend
   backend-test:
     name: Backend Tests & Lint
     runs-on: ubuntu-latest
@@ -35,9 +35,9 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm test --if-present
+        run: npm test
 
-  # 2. Kiểm thử và Build thử nghiệm Frontend
+  # 2. Kiểm thử và build frontend
   frontend-build-test:
     name: Frontend Test & Build Check
     runs-on: ubuntu-latest
@@ -67,6 +67,81 @@ jobs:
       - name: Verify Production Build
         run: npm run build
         env:
-          # Đặt CI=true hoặc false tùy thuộc vào việc bạn muốn 
-          # warning có làm sập pipeline hay không (Khuyến nghị sửa sạch warning để CI=true)
           CI: "true"
+
+  # 3. Kiểm tra Docker images trên mọi PR và branch được hỗ trợ
+  docker-build:
+    name: Build Docker images
+    needs: [backend-test, frontend-build-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate Compose configuration
+        run: docker compose -f Project_CNPM_NEW/docker-compose.yml config
+
+      - name: Build Docker images
+        run: docker compose -f Project_CNPM_NEW/docker-compose.yml build
+
+  # 4. Đẩy images lên GHCR sau khi kiểm thử thành công
+  publish:
+    name: Publish Docker images
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: docker-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: Project_CNPM_NEW/backend
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/g5bus-backend:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/g5bus-backend:latest
+
+      - name: Publish frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: Project_CNPM_NEW
+          file: Project_CNPM_NEW/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/g5bus-frontend:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/g5bus-frontend:latest
+
+  # 5. Deploy frontend lên Vercel khi đã bật biến repository ENABLE_VERCEL_DEPLOY
+  deploy-vercel:
+    name: Deploy frontend to Vercel
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_VERCEL_DEPLOY == 'true'
+    needs: [frontend-build-test, docker-build]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.preview-url }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy frontend
+        id: deploy
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          working-directory: Project_CNPM_NEW/my-app
+          vercel-args: --prod

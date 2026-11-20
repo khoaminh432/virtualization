@@ -5,6 +5,7 @@ import "./Admin.css";
 import Info from "./Info";
 import Tracking from "./Tracking";
 import StudentManagementPage from "./pages/maincontent/Student_management/StudentManagementPage";
+import ParentManagementPage from "./pages/maincontent/Parent_management/ParentManagementPage";
 import RouteManagementPage from "./pages/maincontent/Route_management/RouteManagementPage"
 import QuanLyTaiXe from "./frontend/QuanLyTaiXe";
 import QuanLyXeBuyt from "./frontend/QuanLyXeBuyt";
@@ -56,6 +57,7 @@ function Admin({ user, onLogout }) {
           <li onClick={() => setActivePage("THEO DÕI XE BUÝT")}>Theo dõi xe buýt</li>
           <li onClick={() => setActivePage("QUẢN LÝ TÀI XẾ")}>Quản lý tài xế</li>
           <li onClick={() => setActivePage("QUẢN LÝ HỌC SINH")}>Quản ly học sinh</li>
+          <li onClick={() => setActivePage("QUẢN LÝ PHỤ HUYNH")}>Quản lý phụ huynh</li>
           <li onClick={() => setActivePage("QUẢN LÝ TUYẾN ĐƯỜNG")}>Quản lý tuyến đường</li>
           <li onClick={() => setActivePage("QUẢN LÝ XE BUÝT")}>Quản lý xe buýt</li>
           <li onClick={() => setActivePage("QUẢN LÝ THÔNG BÁO")}>Quản lý thông báo</li>
@@ -178,7 +180,7 @@ function Admin({ user, onLogout }) {
         )}
 
         {/* === THEO DÕI XE BUÝT === */}
-        {activePage === "THEO DÕI XE BUÝT" && <Tracking />}
+        {activePage === "THEO DÕI XE BUÝTt" && <Tracking />}
 
         {/* === QUẢN LÝ HỌC SINH === */}
         {activePage === "QUẢN LÝ TUYẾN ĐƯỜNG" && <RouteManagementPage />}
@@ -186,9 +188,11 @@ function Admin({ user, onLogout }) {
         {/* === QUẢN LÝ HỌC SINH === */}
         {activePage === "QUẢN LÝ HỌC SINH" && <StudentManagementPage />}
 
+        {activePage === "QUẢN LÝ PHỤ HUYNH" && <ParentManagementPage />}
+
         {/* === QUẢN LÝ TÀI XẾ === */}
         {activePage === "QUẢN LÝ TÀI XẾ" && <QuanLyTaiXe />}
-        
+
         {/* === QUẢN LÝ XE BUÝT=== */}
         {activePage === "QUẢN LÝ XE BUÝT" && <QuanLyXeBuyt />}
 

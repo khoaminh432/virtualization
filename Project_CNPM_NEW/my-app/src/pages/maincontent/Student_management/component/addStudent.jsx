@@ -1,312 +1,176 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import studentAPI from '../../../../api/studentAPI';
 import './addStudent.css';
-import { Student } from './../../../../models/Student';
 
-function AddStudent({ onSave = () => {}, onClose = () => {} }) {
+function AddStudent({ student, onSave, onClose }) {
   const [form, setForm] = useState({
-    student_code: '',
-    full_name: '',
-    class_name: '',
-    school_name: '',
-    phone: '',
-    email: '',
-    date_of_birth: '',
-    gender: 'other',
-    parent_name: '',
-    parent_phone: '',
-    parent_email: '',
-    home_address: '',
-    pickup_stop_id: '',
-    dropoff_stop_id: '',
-    route_id: '',
-    enrollment_date: '',
+    student_id: student?.student_id ?? '',
+    name: student?.name ?? '',
+    class_name: student?.class_name ?? '',
+    school_name: student?.school_name ?? '',
+    gender: student?.gender ?? '',
+    parent_id: student?.parent_id ?? '',
+    stop_id: student?.stop_id ?? '',
+    dropoff_stop_id: student?.dropoff_stop_id ?? '',
   });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [options, setOptions] = useState({ parents: [], stops: [] });
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [optionsError, setOptionsError] = useState('');
+  const [retry, setRetry] = useState(0);
 
-  const [errors, setErrors] = useState({});
+  useEffect(() => {
+    let active = true;
+    setOptionsLoading(true);
+    setOptionsError('');
+    Promise.all([studentAPI.getParents(), studentAPI.getStops()])
+      .then(([parentsResponse, stopsResponse]) => {
+        const parents = parentsResponse.data;
+        const stops = stopsResponse.data?.data;
+        if (!Array.isArray(parents) || stopsResponse.data?.success !== true || !Array.isArray(stops) ||
+            parents.some(parent => !parent || parent.id == null) ||
+            stops.some(stop => !stop || stop.stop_id == null)) {
+          throw new Error('Dữ liệu lựa chọn không hợp lệ');
+        }
+        if (active) setOptions({ parents, stops });
+      })
+      .catch(err => {
+        console.error('Không thể tải phụ huynh và điểm dừng:', err);
+        if (active) setOptionsError('Không thể tải danh sách phụ huynh và điểm dừng. Vui lòng thử lại.');
+      })
+      .finally(() => {
+        if (active) setOptionsLoading(false);
+      });
+    return () => { active = false; };
+  }, [retry]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
-    // clear error for this field
-    if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setForm(previous => ({ ...previous, [name]: value }));
+  };
+
+  const handleSave = async (event) => {
+    event.preventDefault();
+    if (optionsLoading || optionsError || saving) return;
+    const data = Object.fromEntries(
+      Object.entries(form).map(([key, value]) => [key, String(value).trim()])
+    );
+    if (!data.student_id || !data.name || !data.class_name || !data.school_name) {
+      setError('Vui lòng nhập mã học sinh, họ tên, lớp và trường.');
+      return;
     }
-  };
-
-  const validateForm = () => {
-    const newErrors = {};
-    
-    if (!form.student_code.trim()) newErrors.student_code = 'Mã học sinh là bắt buộc';
-    if (!form.full_name.trim()) newErrors.full_name = 'Họ tên là bắt buộc';
-    if (!form.class_name.trim()) newErrors.class_name = 'Lớp là bắt buộc';
-    if (!form.parent_name.trim()) newErrors.parent_name = 'Tên phụ huynh là bắt buộc';
-    if (!form.parent_phone.trim()) newErrors.parent_phone = 'Số điện thoại phụ huynh là bắt buộc';
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSave = (e) => {
-    e.preventDefault();
-    
-    if (!validateForm()) return;
-
-    // Create new Student instance
-    const newStudent = new Student({
-      ...form,
-      is_active: true,
-      enrollment_date: form.enrollment_date || new Date().toISOString().split('T')[0],
-      created_at: new Date(),
-      updated_at: new Date(),
-    });
-
-    console.log('New student:', newStudent);
-    onSave(newStudent);
-    onClose();
-  };
-
-  const handleCancel = () => {
-    setForm({
-      student_code: '',
-      full_name: '',
-      class_name: '',
-      school_name: '',
-      phone: '',
-      email: '',
-      date_of_birth: '',
-      gender: 'other',
-      parent_name: '',
-      parent_phone: '',
-      parent_email: '',
-      home_address: '',
-      pickup_stop_id: '',
-      dropoff_stop_id: '',
-      route_id: '',
-      enrollment_date: '',
-    });
-    setErrors({});
-    onClose();
+    setError('');
+    setSaving(true);
+    try {
+      await onSave({
+        ...data,
+        parent_id: data.parent_id || null,
+        stop_id: data.stop_id || null,
+        dropoff_stop_id: data.dropoff_stop_id || null,
+        gender: data.gender || null,
+      });
+    } catch (err) {
+      console.error('Không thể lưu học sinh:', err);
+      setError(err.response?.data?.message || 'Không thể lưu học sinh. Vui lòng thử lại.');
+      setSaving(false);
+    }
   };
 
   return (
     <div className="add-student-overlay">
       <div className="add-student-modal">
         <div className="modal-header">
-          <h2>Thêm học sinh mới</h2>
-          <button className="btn-close" onClick={()=>onClose(false)}>✕</button>
+          <h2>{student ? 'Chỉnh sửa học sinh' : 'Thêm học sinh mới'}</h2>
+          <button type="button" className="btn-close" aria-label="Đóng" disabled={saving} onClick={onClose}>✕</button>
         </div>
-
         <form onSubmit={handleSave} className="add-student-form">
           <div className="form-section">
-            <h3>Thông tin cá nhân</h3>
+            <h3>Thông tin học sinh</h3>
             <div className="form-grid">
               <div className="form-group">
-                <label>Mã học sinh *</label>
-                <input
-                  type="text"
-                  name="student_code"
-                  value={form.student_code}
-                  onChange={handleChange}
-                  placeholder="VD: S001"
-                  className={errors.student_code ? 'input-error' : ''}
-                />
-                {errors.student_code && <span className="error-text">{errors.student_code}</span>}
+                <label htmlFor="student-id">Mã học sinh *</label>
+                <input id="student-id" name="student_id" value={form.student_id} onChange={handleChange} maxLength={20} disabled={Boolean(student) || saving} required />
               </div>
-
               <div className="form-group">
-                <label>Họ và tên *</label>
-                <input
-                  type="text"
-                  name="full_name"
-                  value={form.full_name}
-                  onChange={handleChange}
-                  placeholder="VD: Nguyễn Văn A"
-                  className={errors.full_name ? 'input-error' : ''}
-                />
-                {errors.full_name && <span className="error-text">{errors.full_name}</span>}
+                <label htmlFor="student-name">Họ và tên *</label>
+                <input id="student-name" name="name" value={form.name} onChange={handleChange} maxLength={100} disabled={saving} required />
               </div>
-
               <div className="form-group">
-                <label>Giới tính</label>
-                <select name="gender" value={form.gender} onChange={handleChange}>
-                  <option value="male">Nam</option>
-                  <option value="female">Nữ</option>
-                  <option value="other">Khác</option>
+                <label htmlFor="student-gender">Giới tính</label>
+                <select id="student-gender" name="gender" value={form.gender} onChange={handleChange} disabled={saving}>
+                  <option value="">Chưa chọn</option>
+                  <option value="Nam">Nam</option>
+                  <option value="Nữ">Nữ</option>
+                  <option value="Khác">Khác</option>
                 </select>
               </div>
-
               <div className="form-group">
-                <label>Ngày sinh</label>
-                <input
-                  type="date"
-                  name="date_of_birth"
-                  value={form.date_of_birth}
-                  onChange={handleChange}
-                />
+                <label htmlFor="student-class">Lớp *</label>
+                <input id="student-class" name="class_name" value={form.class_name} onChange={handleChange} maxLength={100} disabled={saving} required />
+              </div>
+              <div className="form-group">
+                <label htmlFor="student-school">Trường *</label>
+                <input id="student-school" name="school_name" value={form.school_name} onChange={handleChange} maxLength={150} disabled={saving} required />
               </div>
             </div>
           </div>
-
           <div className="form-section">
-            <h3>Thông tin học tập</h3>
+            <h3>Liên kết phụ huynh và điểm dừng</h3>
+            <p>Chọn phụ huynh và điểm dừng; có thể để trống nếu chưa có.</p>
+            {optionsLoading && <p role="status">Đang tải danh sách phụ huynh và điểm dừng...</p>}
+            {optionsError && (
+              <div role="alert">
+                <p className="error-text">{optionsError}</p>
+                <button type="button" className="btn btn-secondary" onClick={() => setRetry(value => value + 1)}>Thử lại</button>
+              </div>
+            )}
             <div className="form-grid">
               <div className="form-group">
-                <label>Lớp *</label>
-                <input
-                  type="text"
-                  name="class_name"
-                  value={form.class_name}
-                  onChange={handleChange}
-                  placeholder="VD: 10A1"
-                  className={errors.class_name ? 'input-error' : ''}
-                />
-                {errors.class_name && <span className="error-text">{errors.class_name}</span>}
+                <label htmlFor="student-parent">Phụ huynh</label>
+                <select id="student-parent" name="parent_id" value={form.parent_id} onChange={handleChange} disabled={saving || optionsLoading || Boolean(optionsError)}>
+                  <option value="">Chưa chọn phụ huynh</option>
+                  {form.parent_id && !options.parents.some(parent => String(parent.id) === String(form.parent_id)) &&
+                    <option value={form.parent_id}>Không tìm thấy phụ huynh ({form.parent_id})</option>}
+                  {options.parents.map(parent => (
+                    <option key={parent.id} value={parent.id}>{parent.name || 'Chưa có tên'} ({parent.id})</option>
+                  ))}
+                </select>
               </div>
-
               <div className="form-group">
-                <label>Trường</label>
-                <input
-                  type="text"
-                  name="school_name"
-                  value={form.school_name}
-                  onChange={handleChange}
-                  placeholder="VD: THPT Nguyễn Huệ"
-                />
+                <label htmlFor="student-pickup">Điểm đón</label>
+                <select id="student-pickup" name="stop_id" value={form.stop_id} onChange={handleChange} disabled={saving || optionsLoading || Boolean(optionsError)}>
+                  <option value="">Chưa chọn điểm đón</option>
+                  {form.stop_id && !options.stops.some(stop => String(stop.stop_id) === String(form.stop_id)) &&
+                    <option value={form.stop_id}>Không tìm thấy điểm dừng ({form.stop_id})</option>}
+                  {options.stops.map(stop => (
+                    <option key={stop.stop_id} value={stop.stop_id}>
+                      {[stop.stop_name || 'Chưa có tên', stop.stop_id, stop.route_name || stop.route_id, stop.address].filter(Boolean).join(' - ')}
+                    </option>
+                  ))}
+                </select>
               </div>
-
               <div className="form-group">
-                <label>Tuyến xe</label>
-                <input
-                  type="text"
-                  name="route_id"
-                  value={form.route_id}
-                  onChange={handleChange}
-                  placeholder="VD: Tuyến 1"
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Ngày ghi danh</label>
-                <input
-                  type="date"
-                  name="enrollment_date"
-                  value={form.enrollment_date}
-                  onChange={handleChange}
-                />
+                <label htmlFor="student-dropoff">Điểm trả</label>
+                <select id="student-dropoff" name="dropoff_stop_id" value={form.dropoff_stop_id} onChange={handleChange} disabled={saving || optionsLoading || Boolean(optionsError)}>
+                  <option value="">Chưa chọn điểm trả</option>
+                  {form.dropoff_stop_id && !options.stops.some(stop => String(stop.stop_id) === String(form.dropoff_stop_id)) &&
+                    <option value={form.dropoff_stop_id}>Không tìm thấy điểm dừng ({form.dropoff_stop_id})</option>}
+                  {options.stops.map(stop => (
+                    <option key={stop.stop_id} value={stop.stop_id}>
+                      {[stop.stop_name || 'Chưa có tên', stop.stop_id, stop.route_name || stop.route_id, stop.address].filter(Boolean).join(' - ')}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
-
-          <div className="form-section">
-            <h3>Thông tin liên hệ</h3>
-            <div className="form-grid">
-              <div className="form-group full-width">
-                <label>Địa chỉ</label>
-                <input
-                  type="text"
-                  name="home_address"
-                  value={form.home_address}
-                  onChange={handleChange}
-                  placeholder="VD: 123 Đường A, Quận 1, TP.HCM"
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Số điện thoại</label>
-                <input
-                  type="tel"
-                  name="phone"
-                  value={form.phone}
-                  onChange={handleChange}
-                  placeholder="VD: 0912345678"
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Email</label>
-                <input
-                  type="email"
-                  name="email"
-                  value={form.email}
-                  onChange={handleChange}
-                  placeholder="VD: student@email.com"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="form-section">
-            <h3>Thông tin phụ huynh</h3>
-            <div className="form-grid">
-              <div className="form-group">
-                <label>Tên phụ huynh *</label>
-                <input
-                  type="text"
-                  name="parent_name"
-                  value={form.parent_name}
-                  onChange={handleChange}
-                  placeholder="VD: Nguyễn Văn X"
-                  className={errors.parent_name ? 'input-error' : ''}
-                />
-                {errors.parent_name && <span className="error-text">{errors.parent_name}</span>}
-              </div>
-
-              <div className="form-group">
-                <label>Số điện thoại phụ huynh *</label>
-                <input
-                  type="tel"
-                  name="parent_phone"
-                  value={form.parent_phone}
-                  onChange={handleChange}
-                  placeholder="VD: 0987654321"
-                  className={errors.parent_phone ? 'input-error' : ''}
-                />
-                {errors.parent_phone && <span className="error-text">{errors.parent_phone}</span>}
-              </div>
-
-              <div className="form-group full-width">
-                <label>Email phụ huynh</label>
-                <input
-                  type="email"
-                  name="parent_email"
-                  value={form.parent_email}
-                  onChange={handleChange}
-                  placeholder="VD: parent@email.com"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="form-section">
-            <h3>Thông tin trạm</h3>
-            <div className="form-grid">
-              <div className="form-group">
-                <label>Trạm đón</label>
-                <input
-                  type="text"
-                  name="pickup_stop_id"
-                  value={form.pickup_stop_id}
-                  onChange={handleChange}
-                  placeholder="VD: 1"
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Trạm trả</label>
-                <input
-                  type="text"
-                  name="dropoff_stop_id"
-                  value={form.dropoff_stop_id}
-                  onChange={handleChange}
-                  placeholder="VD: 5"
-                />
-              </div>
-            </div>
-          </div>
-
+          {error && <p className="error-text" role="alert">{error}</p>}
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary">Thêm học sinh</button>
-            <button type="button" className="btn btn-secondary" onClick={handleCancel}>Hủy</button>
+            <button type="submit" className="btn btn-primary" disabled={saving || optionsLoading || Boolean(optionsError)}>
+              {saving ? 'Đang lưu...' : student ? 'Lưu thay đổi' : 'Thêm học sinh'}
+            </button>
+            <button type="button" className="btn btn-secondary" disabled={saving} onClick={onClose}>Hủy</button>
           </div>
         </form>
       </div>

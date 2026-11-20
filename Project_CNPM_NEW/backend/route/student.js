@@ -14,11 +14,14 @@ router.get('/', async (req, res) => {
         p.email as parent_email,
         bs_pickup.stop_name as pickup_stop_name,
         bs_pickup.address as pickup_address,
+        bs_pickup.route_id as route_id,
+        r.route_name,
         bs_dropoff.stop_name as dropoff_stop_name,
         bs_dropoff.address as dropoff_address
       FROM student s
       LEFT JOIN parent p ON s.parent_id = p.parent_id
       LEFT JOIN bus_stop bs_pickup ON s.stop_id = bs_pickup.stop_id
+      LEFT JOIN route r ON bs_pickup.route_id = r.route_id
       LEFT JOIN bus_stop bs_dropoff ON s.dropoff_stop_id = bs_dropoff.stop_id
       ORDER BY s.student_id
     `;
@@ -36,6 +39,22 @@ router.get('/', async (req, res) => {
       message: 'Lỗi server khi lấy danh sách học sinh',
       error: error.message 
     });
+  }
+});
+
+// Lấy danh sách điểm dừng để chọn điểm đón và điểm trả
+router.get('/options/stops', async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT bs.stop_id, bs.stop_name, bs.address, bs.route_id, r.route_name
+      FROM bus_stop bs
+      LEFT JOIN route r ON bs.route_id = r.route_id
+      ORDER BY r.route_name, bs.stop_order, bs.stop_id
+    `);
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    console.error('Error in GET /students/options/stops:', error);
+    res.status(500).json({ success: false, message: 'Lỗi server khi lấy danh sách điểm dừng' });
   }
 });
 

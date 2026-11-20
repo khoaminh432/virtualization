@@ -1,13 +1,12 @@
 services:
   db:
     image: mysql:8.0
-    container_name: g5bus-db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-123456}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       MYSQL_DATABASE: ${DB_NAME:-bus_map}
     ports:
-      - "${DB_PORT_HOST:-3307}:3306"
+      - "127.0.0.1:${DB_PORT_HOST:-3307}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./my-app/database/bus_map.sql:/docker-entrypoint-initdb.d/01-bus_map.sql:ro
@@ -21,15 +20,15 @@ services:
   backend:
     build:
       context: ./backend
-    container_name: g5bus-backend
+      dockerfile: Dockerfile.dev
     restart: unless-stopped
     environment:
-      NODE_ENV: production
+      NODE_ENV: development
       PORT: 5000
-      DB_HOST: ${DB_HOST:-db}
-      DB_PORT: ${DB_PORT:-3306}
+      DB_HOST: db
+      DB_PORT: 3306
       DB_USER: ${DB_USER:-root}
-      DB_PASSWORD: ${DB_PASSWORD:-123456}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       DB_NAME: ${DB_NAME:-bus_map}
       DB_SSL: ${DB_SSL:-false}
       DB_SSL_REJECT_UNAUTHORIZED: ${DB_SSL_REJECT_UNAUTHORIZED:-true}
@@ -39,18 +38,46 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "${BACKEND_PORT:-5000}:5000"
+      - "127.0.0.1:${BACKEND_PORT:-5000}:5000"
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
 
   frontend:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: g5bus-frontend
+      target: development
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+      REACT_APP_API_URL: ${REACT_APP_API_URL:-/api}
+      REACT_APP_GOONG_API_KEY: ${REACT_APP_GOONG_API_KEY:-}
+      REACT_APP_GOONG_API_MAPTILE_KEY: ${REACT_APP_GOONG_API_MAPTILE_KEY:-}
+      REACT_APP_GOONG_ROUTE_VEHICLE: ${REACT_APP_GOONG_ROUTE_VEHICLE:-car}
+    volumes:
+      - ./my-app:/app
+      - frontend_node_modules:/app/node_modules
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   mysql_data:
+  backend_node_modules:
+  frontend_node_modules:

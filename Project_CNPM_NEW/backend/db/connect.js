@@ -1,11 +1,18 @@
 
-require('dotenv').config();
-
 const mysql = require('mysql2/promise');
 
+// Đảm bảo .env được load trước khi sử dụng
+if (!process.env.DB_HOST) {
+  require('dotenv').config();
+}
+
+// Disable SSL certificate validation cho self-signed certs
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+
+// mysql2 sẽ dùng NODE_TLS_REJECT_UNAUTHORIZED environment var
 const ssl = process.env.DB_SSL?.toLowerCase() === 'required'
-  ? { rejectUnauthorized: true }
-  : undefined;
+  ? true
+  : false;
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
@@ -18,6 +25,10 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0,
   charset: 'utf8mb4'
+});
+
+pool.on('error', (err) => {
+  console.error('Pool error:', err);
 });
 
 module.exports = pool;

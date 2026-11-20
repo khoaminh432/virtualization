@@ -1,7 +1,5 @@
 import React, { useState, useRef } from "react";
-import axios from "axios";
-import { getPlaceDetail } from "../../api/GoongPlaceDetail";
-const GOONG_API_KEY = process.env.REACT_APP_GOONG_API_KEY;
+import { searchAddress } from "../../api/OpenStreetMap";
 function get3character(address){
   // Tách thành các từ, lọc chỉ lấy chữ cái
 const words = address.split(' ')
@@ -45,42 +43,27 @@ export default function SearchSuggestAddress({placeholderinput,className,styleIn
         
         
       try {
-        const res = await axios.get("https://rsapi.goong.io/Place/AutoComplete", {
-          params: { api_key: GOONG_API_KEY, input },
-        });
-        
-        setSuggestions(res.data.predictions || []);
-        console.log(suggestions)
+        const results = await searchAddress(input);
+        setSuggestions(results || []);
         
         
       } catch (err) {
-        console.error("Lỗi gọi API Goong:", err);
-        if (err.response?.status === 429) {
-          console.warn("Bạn đang gọi API quá nhanh. Hãy giảm tốc độ nhập.");
-        }
+        console.error("Lỗi tìm địa chỉ OpenStreetMap:", err);
       }
     }, 600);
   };
 
   // Khi chọn gợi ý
   const handleSelect = async (item) => {
-    setQuery(item.description);
+    setQuery(item.display_name);
     setSuggestions([]);
-    
-    try {
-      const res = await getPlaceDetail(item.place_id)
-      const loc = res.geometry;
-      
-      loc.location.address = res.formatted_address
-      loc.location.name = get3character(loc.location.address);
-      if(onAddressSelect)
-        onAddressSelect(
-          loc.location
-        )
-      
-      
-    } catch (err) {
-      console.error("Lỗi lấy chi tiết địa điểm:", err);
+    if (onAddressSelect) {
+      onAddressSelect({
+        lat: Number(item.lat),
+        lng: Number(item.lon),
+        address: item.display_name,
+        name: get3character(item.display_name),
+      });
     }
   };
 
@@ -119,7 +102,7 @@ export default function SearchSuggestAddress({placeholderinput,className,styleIn
           >
             {suggestions.map((s) => (
               <div
-                key={s.place_id}
+                key={s.place_id || s.osm_id}
                 onClick={() => handleSelect(s)}
                 style={{
                   padding: 10,
@@ -128,7 +111,7 @@ export default function SearchSuggestAddress({placeholderinput,className,styleIn
                 }}
                 onMouseDown={(e) => e.preventDefault()} // Giữ input không mất focus
               >
-                {s.description}
+                {s.display_name}
               </div>
             ))}
           </div>

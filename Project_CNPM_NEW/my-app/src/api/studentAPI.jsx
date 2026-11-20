@@ -1,9 +1,12 @@
 // src/api/student.api.js
 import axiosClient from "./AxiosClient";
 const studentAPI = {
-  renListData: (res)=>res.data.data,
+  renListData: (res) => res.data.data,
   // Lấy tất cả học sinh
   getAllStudents: () => axiosClient.get("/students"),
+
+  getParents: () => axiosClient.get("/notifications/users/parent"),
+  getStops: () => axiosClient.get("/students/options/stops"),
 
   // Tìm kiếm học sinh
   searchStudents: (keyword) =>
@@ -37,10 +40,10 @@ const studentAPI = {
   createStudent: (data) => axiosClient.post("/students", data),
 
   // Cập nhật học sinh
-  updateStudent: (id, data) => axiosClient.put(`/students/${id}`, data),
+  updateStudent: (id, data) => axiosClient.put(`/students/${encodeURIComponent(id)}`, data),
 
   // Xóa học sinh
-  deleteStudent: (id) => axiosClient.delete(`/students/${id}`)
+  deleteStudent: (id) => axiosClient.delete(`/students/${encodeURIComponent(id)}`)
 };
 
 export default studentAPI;

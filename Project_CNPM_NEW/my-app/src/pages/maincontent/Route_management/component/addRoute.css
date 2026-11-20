@@ -64,17 +64,25 @@
 .add-route-main{
   display:flex;
   min-height:85%;
-  
   gap:18px;
   align-items:stretch;
   width: 100% ;
-  
+  overflow:hidden;
 }
-.left-card{ flex:1;}
-.right-card{ width:60%;
-    height: 100%;
-    display:flex;
-     gap:12px; }
+.left-card{ 
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.right-card{ 
+  flex:0 0 50%;
+  min-width:400px;
+  height: 100%;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
 
 /* cards */
 .form-card, .map-card, .info-card{
@@ -84,18 +92,29 @@
   height: 100%;
   padding:14px;
   box-shadow:0 6px 18px rgba(12,13,16,0.03);
+  overflow-y:auto;
+  box-sizing:border-box;
 }
 .map-card{
-    height: auto;
+    height: 100%;
     padding: 0;
+    overflow:hidden;
 }
 
 .section-title{ margin:0 0 10px 0; font-size:1rem; }
 .sub-title{ margin:0 0 8px 0; font-size:.95rem; color:#111827; }
 
 .label{ display:block; margin-bottom:8px; font-size:.9rem; color:#111827; }
-.text-input{ width:90%; 
-    padding:10px 12px; border-radius:8px; margin-top:6px; }
+.text-input{ 
+  width:100%;
+  box-sizing:border-box;
+  padding:10px 12px; 
+  border-radius:8px; 
+  margin-top:6px;
+  border:1px solid var(--border);
+  background:var(--card);
+  font-family:inherit;
+}
 
 /* stations list */
 .stations-list{
@@ -174,7 +193,7 @@
 /* small screens */
 @media (max-width:900px){
   .add-route-main{ flex-direction:column; }
-  .right-card{ width:100%; }
+  .right-card{ flex:0 0 300px; min-width:auto; height:300px; }
   .stations-list{ grid-template-columns: repeat(1, 1fr); }
 }
 /* ...existing code... */

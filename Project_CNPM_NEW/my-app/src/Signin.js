@@ -5,6 +5,8 @@ import { apiUrl } from "./api/apiConfig";
 
 export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }) {
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const busStopImageUrl = `${process.env.PUBLIC_URL}/img/Rectangle%201.png`;
 
   const handleLogin = async () => {
     setError("");
@@ -12,7 +14,8 @@ export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }
       setError("Vui lòng nhập đầy đủ thông tin");
       return;
     }
-// gửi POST request lên server
+    setIsLoading(true);
+    // gửi POST request lên server
     try {
       const res = await fetch(apiUrl("signin"), {
         method: "POST",
@@ -20,7 +23,7 @@ export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }
         body: JSON.stringify({ tai_khoan: tenTK, matkhau })
 
       });
-// nhận lại response
+      // nhận lại response
       const data = await res.json();
       if (res.ok) {
         onLogin(data.user); // chuyển sang Success
@@ -30,6 +33,8 @@ export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }
     } catch (err) {
       console.error(err);
       setError("Không thể kết nối server");
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -47,11 +52,17 @@ export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }
 
       <div className="login-box">
         <div className="login-image">
-          {/* PUBLIC/IMG */}
-          <img src="/img/Rectangle 1.png" alt="bus stop" />
+          <img
+            src={busStopImageUrl}
+            alt="Trạm xe buýt"
+            width="800"
+            height="600"
+            loading="eager"
+            decoding="async"
+          />
         </div>
         <div className="login-form">
-          <h2>Login</h2>
+          <h2>Loginnnnnn</h2>
           <input
             type="text"
             placeholder="Tên tài khoản"
@@ -64,7 +75,9 @@ export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }
             value={matkhau}
             onChange={(e) => setMatkhau(e.target.value)}
           />
-          <button onClick={handleLogin}>Login</button>
+          <button type="button" onClick={handleLogin} disabled={isLoading}>
+            {isLoading ? "Đang đăng nhập..." : "Login"}
+          </button>
           {error && <p style={{ color: "red", marginTop: "10px" }}>{error}</p>}
         </div>
       </div>

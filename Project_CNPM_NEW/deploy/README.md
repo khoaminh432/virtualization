@@ -104,7 +104,7 @@ Trước production cần rà soát lại binding, firewall, secret DB và tài 
 
 Pipeline nằm ở `.github/workflows/ci-cd.yml`.
 
-**CI** (mọi pull request và push vào `main`):
+**CI** (mọi pull request và push vào `main`, `master`, `staging`):
 
 - Backend: `npm ci` + `npm test` (`GET /health`)
 - Frontend: `npm test` + `npm run build` (artifact `frontend-build`)
@@ -115,22 +115,27 @@ Pipeline nằm ở `.github/workflows/ci-cd.yml`.
 - Đẩy image lên GitHub Container Registry:
   - `ghcr.io/<owner>/g5bus-backend`
   - `ghcr.io/<owner>/g5bus-frontend`
-- Deploy SSH chỉ chạy khi repository variable `ENABLE_DEPLOY=true`
+- Deploy frontend lên Vercel khi repository variable `ENABLE_VERCEL_DEPLOY=true`
 
 ### Bật deploy tự động
 
 1. Tạo GitHub Environment tên `production`
-2. Repository variable: `ENABLE_DEPLOY` = `true`
-3. Secrets:
+2. Repository variable: `ENABLE_VERCEL_DEPLOY` = `true` nếu muốn deploy Vercel
+3. Secrets Vercel:
 
 | Secret | Ý nghĩa |
 | --- | --- |
-| `DEPLOY_HOST` | IP hoặc hostname máy chủ |
-| `DEPLOY_USER` | User SSH |
-| `DEPLOY_SSH_KEY` | Private key SSH (không passphrase, hoặc dùng key deploy) |
-| `DEPLOY_PATH` | Thư mục chứa `docker-compose.prod.yml` trên server |
-| `GHCR_PULL_TOKEN` | PAT `read:packages` nếu image GHCR là private |
+| `VERCEL_TOKEN` | Token deploy frontend lên Vercel |
+| `VERCEL_ORG_ID` | Vercel organization/team ID |
+| `VERCEL_PROJECT_ID` | Vercel frontend project ID |
 
-4. Trên server, clone repo (hoặc copy `docker-compose.prod.yml` + SQL seed), tạo file `.env` từ `.env.example`, rồi đợi workflow pull image và `docker compose up`.
+Tạo repository variable `ENABLE_VERCEL_DEPLOY=true` để bật job Vercel. Job này
+deploy thư mục `Project_CNPM_NEW/my-app` bằng `--prod` sau khi CI thành công.
+`REACT_APP_API_URL` phải được cấu hình trong Vercel frontend project; backend
+Vercel project cần có các biến database và `CORS_ORIGIN` riêng.
+
+4. Với triển khai server thủ công, clone repo (hoặc copy `docker-compose.prod.yml`),
+   tạo file `.env` từ `.env.example`, rồi chạy `docker compose pull` và
+   `docker compose up -d`.
 
 Package GHCR mặc định private. Vào GitHub Packages → image → Package settings → đổi visibility nếu muốn pull không cần token.

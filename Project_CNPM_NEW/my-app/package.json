@@ -2,8 +2,8 @@
   "name": "my-app",
   "version": "0.1.0",
   "private": true,
+  "proxy": "http://backend:5000",
   "dependencies": {
-    "@goongmaps/goong-map-react": "^1.1.2",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
@@ -14,7 +14,6 @@
     "express": "^5.2.1",
     "leaflet": "^1.9.4",
     "leaflet-routing-machine": "^3.2.12",
-    "mapbox-gl": "^1.13.3",
     "mysql": "^2.18.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

@@ -3,6 +3,7 @@ const cors = require('cors');
 
 // 1. Import file route
 const studentRoutes = require('./route/student.js');
+const parentRoutes = require('./route/parent.js');
 const signinRoute = require('./signinRoute');
 const vehicleRoutes = require('./routes/vehicleRoutes');
 const thongKeRoutes = require('./routes/thongKeRoutes'); // import route thống kê
@@ -46,6 +47,7 @@ app.use('/api/routes', routeRoutes);
 app.use('/api/notifications', notificationRoutes);
 
 app.use('/api/students', studentRoutes);
+app.use('/api/parents', parentRoutes);
 
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
