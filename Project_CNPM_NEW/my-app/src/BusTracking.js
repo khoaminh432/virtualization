@@ -99,7 +99,11 @@ const BusTracking = ({ propRouteId }) => {
 
       <div style={styles.mapContainer}>
         <MapContainer key={routeId} center={centerPosition} zoom={14} style={{ height: '100%', width: '100%' }}>
-            <TileLayer url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png" />
+            <TileLayer
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                attribution="&copy; OpenStreetMap contributors"
+                maxZoom={19}
+            />
             {routePath.length > 0 && <Polyline positions={routePath} pathOptions={{ color: '#667eea', weight: 5, opacity: 0.8 }} />}
             
             {stops.map((pos, idx) => (

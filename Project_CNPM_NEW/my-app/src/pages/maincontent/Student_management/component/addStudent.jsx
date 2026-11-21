@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import studentAPI from '../../../../api/studentAPI';
+import routeAPI from '../../../../api/routeAPI';
 import './addStudent.css';
 
 function AddStudent({ student, onSave, onClose }) {
@@ -10,12 +11,13 @@ function AddStudent({ student, onSave, onClose }) {
     school_name: student?.school_name ?? '',
     gender: student?.gender ?? '',
     parent_id: student?.parent_id ?? '',
+    route_id: student?.route_id ?? '',
     stop_id: student?.stop_id ?? '',
     dropoff_stop_id: student?.dropoff_stop_id ?? '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [options, setOptions] = useState({ parents: [], stops: [] });
+  const [options, setOptions] = useState({ parents: [], stops: [], routes: [] });
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -24,16 +26,18 @@ function AddStudent({ student, onSave, onClose }) {
     let active = true;
     setOptionsLoading(true);
     setOptionsError('');
-    Promise.all([studentAPI.getParents(), studentAPI.getStops()])
-      .then(([parentsResponse, stopsResponse]) => {
+    Promise.all([studentAPI.getParents(), studentAPI.getStops(), routeAPI.getAll()])
+      .then(([parentsResponse, stopsResponse, routesResponse]) => {
         const parents = parentsResponse.data;
         const stops = stopsResponse.data?.data;
+        const routes = routesResponse.data;
         if (!Array.isArray(parents) || stopsResponse.data?.success !== true || !Array.isArray(stops) ||
+            !Array.isArray(routes) ||
             parents.some(parent => !parent || parent.id == null) ||
             stops.some(stop => !stop || stop.stop_id == null)) {
           throw new Error('Dữ liệu lựa chọn không hợp lệ');
         }
-        if (active) setOptions({ parents, stops });
+        if (active) setOptions({ parents, stops, routes });
       })
       .catch(err => {
         console.error('Không thể tải phụ huynh và điểm dừng:', err);
@@ -66,6 +70,7 @@ function AddStudent({ student, onSave, onClose }) {
       await onSave({
         ...data,
         parent_id: data.parent_id || null,
+        route_id: data.route_id || null,
         stop_id: data.stop_id || null,
         dropoff_stop_id: data.dropoff_stop_id || null,
         gender: data.gender || null,
@@ -88,6 +93,16 @@ function AddStudent({ student, onSave, onClose }) {
           <div className="form-section">
             <h3>Thông tin học sinh</h3>
             <div className="form-grid">
+              <div className="form-group">
+                <label htmlFor="student-route">Tuyến xe</label>
+                <select id="student-route" name="route_id" value={form.route_id} onChange={handleChange} disabled={saving || optionsLoading || Boolean(optionsError)}>
+                  <option value="">Chưa chọn tuyến</option>
+                  {form.route_id && !options.routes.some(route => String(route.route_id) === String(form.route_id)) &&
+                    <option value={form.route_id}>Không tìm thấy tuyến ({form.route_id})</option>}
+                  {options.routes.map(route => <option key={route.route_id} value={route.route_id}>{route.route_name || route.route_id}</option>)}
+                </select>
+                <small>Điểm đón và điểm trả phải thuộc tuyến đã chọn.</small>
+              </div>
               <div className="form-group">
                 <label htmlFor="student-id">Mã học sinh *</label>
                 <input id="student-id" name="student_id" value={form.student_id} onChange={handleChange} maxLength={20} disabled={Boolean(student) || saving} required />

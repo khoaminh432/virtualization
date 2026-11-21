@@ -2,6 +2,9 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import StudentManagementPage from './StudentManagementPage';
 import studentAPI from '../../../api/studentAPI';
+import routeAPI from '../../../api/routeAPI';
+
+jest.mock('../../../api/routeAPI', () => ({ getAll: jest.fn() }));
 
 jest.mock('../../../api/studentAPI', () => ({
   getAllStudents: jest.fn(),
@@ -32,6 +35,7 @@ const students = [
 
 beforeEach(() => {
   jest.clearAllMocks();
+  routeAPI.getAll.mockResolvedValue({ data: [{ route_id: 'TD1', route_name: 'Tuyến 1' }] });
   studentAPI.getAllStudents.mockReset();
   studentAPI.createStudent.mockReset();
   studentAPI.updateStudent.mockReset();
@@ -62,13 +66,14 @@ test('creates a student with supported fields and reloads the list', async () =>
   fireEvent.change(screen.getByLabelText('Lớp *'), { target: { value: '1A' } });
   fireEvent.change(screen.getByLabelText('Trường *'), { target: { value: 'Trường A' } });
   fireEvent.change(screen.getByLabelText('Phụ huynh'), { target: { value: 'PH001' } });
+  fireEvent.change(screen.getByLabelText('Tuyến xe'), { target: { value: 'TD1' } });
   fireEvent.change(screen.getByLabelText('Điểm đón'), { target: { value: 'STOP1' } });
   fireEvent.change(screen.getByLabelText('Điểm trả'), { target: { value: 'STOP2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Thêm học sinh' }));
   expect(await screen.findByText('Học sinh mới')).toBeInTheDocument();
   expect(studentAPI.createStudent).toHaveBeenCalledWith({
     student_id: 'HS003', name: 'Học sinh mới', class_name: '1A', school_name: 'Trường A',
-    gender: null, parent_id: 'PH001', stop_id: 'STOP1', dropoff_stop_id: 'STOP2',
+    gender: null, parent_id: 'PH001', route_id: 'TD1', stop_id: 'STOP1', dropoff_stop_id: 'STOP2',
   });
 });
 
@@ -91,7 +96,7 @@ test('updates the student while retaining linked IDs and reloads the list', asyn
   expect(await screen.findByText('Tên mới')).toBeInTheDocument();
   expect(studentAPI.updateStudent).toHaveBeenCalledWith('HS001', {
     student_id: 'HS001', name: 'Tên mới', class_name: '5A1', school_name: 'Trường Nguyễn Trãi',
-    gender: 'Nam', parent_id: 'PH001', stop_id: 'STOP1', dropoff_stop_id: 'STOP2',
+    gender: 'Nam', parent_id: 'PH001', route_id: 'TD1', stop_id: 'STOP1', dropoff_stop_id: 'STOP2',
   });
 });
 

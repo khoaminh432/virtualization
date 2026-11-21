@@ -4,10 +4,10 @@ const pool = require('../db');
 // Lấy stop theo route_id
 async function getStopsByRoute(route_id) {
   const [rows] = await pool.query(
-    `SELECT stop_id, stop_name, address, stop_order
-     FROM bus_stop
-     WHERE route_id = ?
-     ORDER BY stop_order`,
+    `SELECT bs.stop_id, bs.stop_name, bs.address, rs.stop_order, bs.latitude, bs.longitude
+     FROM route_stop rs JOIN bus_stop bs ON bs.stop_id = rs.stop_id
+     WHERE rs.route_id = ?
+     ORDER BY rs.stop_order IS NULL, rs.stop_order, bs.stop_id`,
     [route_id]
   );
   return rows;

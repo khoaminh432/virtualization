@@ -147,7 +147,7 @@ app.delete('/api/students/:id', (req, res) => {
 // [MAP] Lấy danh sách trạm của 1 tuyến (Kèm tọa độ để vẽ đường)
 app.get('/api/route-path', (req, res) => { 
     const routeId = req.query.id || 'R01';
-    const sql = "SELECT stop_id, stop_name, address FROM bus_stop WHERE route_id = ? ORDER BY stop_order ASC";
+    const sql = "SELECT bs.stop_id, bs.stop_name, bs.address, bs.latitude, bs.longitude FROM route_stop rs JOIN bus_stop bs ON bs.stop_id = rs.stop_id WHERE rs.route_id = ? ORDER BY rs.stop_order ASC";
 
     db.query(sql, [routeId], (err, stops) => {
         if (err) return res.json([]);
@@ -155,7 +155,9 @@ app.get('/api/route-path', (req, res) => {
         // --- LOGIC GHÉP TỌA ĐỘ ---
         const pathData = stops.map(stop => {
             // Lấy tọa độ từ biến STOP_COORDINATES định nghĩa ở đầu file
-            const coords = STOP_COORDINATES[stop.stop_id] || STOP_COORDINATES['DEFAULT'];
+            const coords = stop.latitude != null && stop.longitude != null
+                ? { lat: Number(stop.latitude), lng: Number(stop.longitude) }
+                : STOP_COORDINATES[stop.stop_id] || STOP_COORDINATES['DEFAULT'];
             return [coords.lat, coords.lng]; 
         });
         
@@ -234,7 +236,7 @@ app.get('/api/route-students-status', (req, res) => {
             SELECT st.student_id, st.name, st.class_name as class, bs.stop_name, bs.stop_id, 'CHO_DON' as pickup_status 
             FROM student st 
             JOIN bus_stop bs ON st.stop_id = bs.stop_id 
-            WHERE bs.route_id = ?
+            WHERE st.route_id = ?
         `;
         if (parentId) sql += " AND st.parent_id = ?";
         
@@ -250,7 +252,7 @@ app.get('/api/route-students-status', (req, res) => {
         FROM student st 
         JOIN bus_stop bs ON st.stop_id = bs.stop_id 
         LEFT JOIN student_pickup sp ON st.student_id = sp.student_id AND sp.schedule_id = ? 
-        WHERE bs.route_id = ?
+        WHERE st.route_id = ?
     `;
     
     const params = [scheduleId, id];
@@ -287,7 +289,7 @@ app.post('/api/update-student-status', (req, res) => {
 
 // Lấy chi tiết text cho trang Route Detail
 app.get('/api/route-detail', (req, res) => { 
-    db.query("SELECT r.route_name, r.start_point, r.end_point, s.stop_name, s.address, s.stop_id FROM route r JOIN bus_stop s ON r.route_id = s.route_id WHERE r.route_id = ? ORDER BY s.stop_order ASC", 
+    db.query("SELECT r.route_name, r.start_point, r.end_point, s.stop_name, s.address, s.stop_id FROM route r JOIN route_stop rs ON r.route_id = rs.route_id JOIN bus_stop s ON s.stop_id = rs.stop_id WHERE r.route_id = ? ORDER BY rs.stop_order ASC",
     [req.query.id], (err, data) => res.json(err || data)); 
 });
 
@@ -304,7 +306,7 @@ app.get('/api/home-summary', (req, res) => {
         FROM parent p 
         JOIN student s ON p.parent_id = s.parent_id 
         JOIN bus_stop bs ON s.stop_id = bs.stop_id 
-        JOIN route r ON bs.route_id = r.route_id 
+        JOIN route r ON s.route_id = r.route_id
         LEFT JOIN bus b ON r.route_id = b.default_route_id 
         WHERE p.parent_id = ? AND b.status = 'Đang hoạt động' 
         LIMIT 1`;

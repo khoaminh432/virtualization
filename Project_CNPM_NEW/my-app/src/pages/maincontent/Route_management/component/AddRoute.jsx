@@ -4,74 +4,20 @@ import './addRoute.css';
 import MapComponent from "./../../../../components/MapComponent"
 import SearchSuggestAddress from '../../../../components/MapHandle/SearchSuggestAddress';
 import routeAPI from '../../../../api/routeAPI';
-import StopForm from './StopForm';
+import { searchAddress } from '../../../../api/OpenStreetMap';
 
-function listtoString(list){
-  let stopNames = "";
-
- list.forEach(temp => {
-  stopNames += temp.stop_name + "->";
-});
-return stopNames.slice(0, -2);
-}
-
-// Tính khoảng cách giữa 2 điểm (Haversine formula) - trả về km
-function calculateDistance(lat1, lng1, lat2, lng2) {
-  const R = 6371; // km
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-// Tìm vị trí chèn tối ưu cho trạm mới trong danh sách
-function findOptimalPosition(newStop, selectedStations, allStations, startPos, endPos) {
-  if (selectedStations.length === 0) return 0;
-  
-  const newLat = newStop.lat || newStop.latitude;
-  const newLng = newStop.lng || newStop.longitude;
-  
-  if (!Number.isFinite(newLat) || !Number.isFinite(newLng)) return selectedStations.length;
-  
-  let minIncrease = Infinity;
-  let bestPosition = selectedStations.length;
-  
-  // Thử chèn vào mỗi vị trí
-  for (let i = 0; i <= selectedStations.length; i++) {
-    let distance = 0;
-    
-    // Từ điểm bắt đầu đến trạm mới
-    if (i === 0 && startPos) {
-      distance += calculateDistance(startPos.lat, startPos.lng, newLat, newLng);
-    } else if (i > 0) {
-      const prevStop = allStations.find(s => s.stop_id === selectedStations[i - 1]);
-      if (prevStop && Number.isFinite(prevStop.latitude) && Number.isFinite(prevStop.longitude)) {
-        distance += calculateDistance(prevStop.latitude, prevStop.longitude, newLat, newLng);
-      }
-    }
-    
-    // Từ trạm mới đến trạm tiếp theo
-    if (i < selectedStations.length) {
-      const nextStop = allStations.find(s => s.stop_id === selectedStations[i]);
-      if (nextStop && Number.isFinite(nextStop.latitude) && Number.isFinite(nextStop.longitude)) {
-        distance += calculateDistance(newLat, newLng, nextStop.latitude, nextStop.longitude);
-      }
-    } else if (endPos) {
-      // Nếu là vị trí cuối, tính đến điểm kết thúc
-      distance += calculateDistance(newLat, newLng, endPos.lat, endPos.lng);
-    }
-    
-    if (distance < minIncrease) {
-      minIncrease = distance;
-      bestPosition = i;
-    }
+function getCoordinates(point) {
+  const rawLat = point?.lat ?? point?.latitude;
+  const rawLng = point?.lng ?? point?.longitude;
+  if (rawLat == null || rawLng == null || rawLat === '' || rawLng === '') return null;
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    return null;
   }
-  
-  return bestPosition;
+  return { lat, lng };
 }
+
 function AddRoute({onclose, onSave}) {
   const [stations,setStation]= useState([]);
   const [loadingStops, setLoadingStops] = useState(true);
@@ -87,7 +33,7 @@ function AddRoute({onclose, onSave}) {
       .then(response => {
         if (response.data?.success !== true || !Array.isArray(response.data.data)) throw new Error('Dữ liệu điểm dừng không hợp lệ');
         if (active) {
-          const available = response.data.data.filter(stop => stop.route_id == null);
+          const available = response.data.data;
           setStation(available);
           setSelectedStations(previous => previous.filter(id => available.some(stop => stop.stop_id === id)));
         }
@@ -123,43 +69,61 @@ function AddRoute({onclose, onSave}) {
   const [routeName, setRouteName] = useState('');
   const [routeId, setRouteId] = useState('');
   const [selectedStations, setSelectedStations] = useState([]);
-  const [newStops, setNewStops] = useState([]);
-  const [stopDraftDirty, setStopDraftDirty] = useState(false);
+  const [resolvingStation, setResolvingStation] = useState(null);
+  const [stationError, setStationError] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
 
-  const toggleStation = (id) => {
-    setSelectedStations(prev => {
-      if (prev.includes(id)) {
-        // Bỏ trạm
-        return prev.filter(sid => sid !== id);
+  const toggleStation = async (id) => {
+    if (resolvingStation) return;
+    if (selectedStations.includes(id)) {
+      setSelectedStations(previous => previous.filter(stationId => stationId !== id));
+      setStationError('');
+      return;
+    }
+
+    const stop = stations.find(station => station.stop_id === id);
+    if (!stop) return;
+
+    let coordinates = getCoordinates(stop);
+    setStationError('');
+    if (!coordinates) {
+      if (!stop.address) {
+        setStationError(`Trạm "${stop.stop_name || id}" chưa có địa chỉ hoặc tọa độ nên không hiển thị trên bản đồ.`);
       } else {
-        // Thêm trạm - tính vị trí tối ưu
-        const newStop = stations.find(s => s.stop_id === id);
-        if (newStop && (Number.isFinite(newStop.latitude) || Number.isFinite(newStop.lat))) {
-          const position = findOptimalPosition(
-            { lat: newStop.latitude || newStop.lat, lng: newStop.longitude || newStop.lng },
-            prev,
-            stations,
-            positions.start,
-            positions.end
-          );
-          
-          // Chèn vào vị trí tối ưu
-          const arr = [...prev];
-          arr.splice(position, 0, id);
-          return arr;
+        setResolvingStation(id);
+        try {
+          const results = await searchAddress(stop.address);
+          coordinates = results?.[0] ? getCoordinates({ lat: results[0].lat, lng: results[0].lon }) : null;
+          if (!coordinates) throw new Error('Không tìm thấy tọa độ cho trạm này.');
+          setStation(previous => previous.map(item =>
+            item.stop_id === id ? { ...item, lat: coordinates.lat, lng: coordinates.lng } : item
+          ));
+        } catch (error) {
+          console.error('Không thể xác định tọa độ trạm:', error);
+          setStationError(`Không thể xác định vị trí trạm "${stop.stop_name || id}"; trạm vẫn được thêm vào tuyến.`);
+        } finally {
+          setResolvingStation(null);
         }
-        return [...prev, id];
       }
-    });
+    }
+
+    setSelectedStations(previous => previous.includes(id) ? previous : [...previous, id]);
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (saving || loadingStops || stopsError || stopDraftDirty) return;
+    if (saving || loadingStops || stopsError || resolvingStation) return;
     if (!routeId.trim() || !routeName.trim()) {
       setError('Vui lòng nhập mã và tên tuyến.');
+      return;
+    }
+    if (startAddress.trim().length > 1000 || endAddress.trim().length > 1000) {
+      setError('Điểm bắt đầu và điểm kết thúc không được vượt quá 1000 ký tự. Vui lòng chỉnh sửa địa chỉ.');
+      return;
+    }
+    if (!selectedStations.length) {
+      setError('Vui lòng chọn ít nhất một trạm có sẵn.');
       return;
     }
     const payload = {
@@ -168,7 +132,6 @@ function AddRoute({onclose, onSave}) {
       start_point: startAddress.trim() || null,
       end_point: endAddress.trim() || null,
       stop_ids: Array.from(selectedStations),
-      ...(newStops.length ? { new_stops: newStops } : {}),
       planned_start: startTime || null,
       planned_end: endTime || null,
       status: 'Đang hoạt động'
@@ -236,18 +199,21 @@ function AddRoute({onclose, onSave}) {
                 required
               />
             <label htmlFor="route-start">Điểm bắt đầu</label>
-            <input id="route-start" className="text-input" value={startAddress} onChange={e => { setStartAddress(e.target.value); setPosition(pos => ({ ...pos, start: null })); }} maxLength={150} disabled={saving} />
+            <input id="route-start" className="text-input" value={startAddress} onChange={e => { setStartAddress(e.target.value); setPosition(pos => ({ ...pos, start: null })); }} maxLength={1000} disabled={saving} />
             <label htmlFor="route-end">Điểm kết thúc</label>
-            <input id="route-end" className="text-input" value={endAddress} onChange={e => { setEndAddress(e.target.value); setPosition(pos => ({ ...pos, end: null })); }} maxLength={150} disabled={saving} />
+            <input id="route-end" className="text-input" value={endAddress} onChange={e => { setEndAddress(e.target.value); setPosition(pos => ({ ...pos, end: null })); }} maxLength={1000} disabled={saving} />
 
             <div className="divider" />
 
-            <h3 className="sub-title">Điểm dừng chưa thuộc tuyến</h3>
-            <p>Các điểm có sẵn được đi qua theo thứ tự chọn, sau đó đến các điểm mới.</p>
-            {!loadingStops && !stopsError && <button type="button" disabled={saving} onClick={() => setReloadStops(value => value + 1)}>Tải lại điểm dừng</button>}
+            <h3 className="sub-title">Chọn điểm dừng có sẵn</h3>
+            <p>Các trạm được đi qua theo thứ tự chọn và có thể dùng chung giữa các tuyến.</p>
+            {!loadingStops && !stopsError && <button type="button" disabled={saving || Boolean(resolvingStation)} onClick={() => setReloadStops(value => value + 1)}>Tải lại điểm dừng</button>}
             {loadingStops && <p role="status">Đang tải điểm dừng...</p>}
             {stopsError && <div role="alert">{stopsError} <button type="button" onClick={() => setReloadStops(value => value + 1)}>Thử lại</button></div>}
-            {!loadingStops && !stopsError && !stations.length && <p>Không có điểm dừng chưa thuộc tuyến.</p>}
+            {!loadingStops && !stopsError && !stations.length && <p>Chưa có điểm dừng. Hãy tạo trạm trong mục Quản lý trạm xe buýt.</p>}
+            {stationError && <p role="alert">{stationError}</p>}
+            {selectedList.some(stop => !getCoordinates(stop)) && <p role="status">Một số trạm chưa có tọa độ và không xuất hiện trong đường xem trước. Hãy cập nhật trạm trong mục Quản lý trạm xe buýt.</p>}
+            {resolvingStation && <p role="status">Đang xác định vị trí trạm...</p>}
             <div className="stations-list">
               {stations.map((s, idx) => {
                 const id = `station-${idx}`;
@@ -258,26 +224,15 @@ function AddRoute({onclose, onSave}) {
                       type="checkbox"
                       checked={selectedStations.includes(s.stop_id)}
                       onChange={() => toggleStation(s.stop_id)}
-                      disabled={saving}
+                      disabled={saving || Boolean(resolvingStation)}
                     />
-                    <span className="station-name">{s.stop_name || 'Chưa có tên'} ({s.stop_id})</span>
+                    <span className="station-name">{selectedStations.includes(s.stop_id) ? `${selectedStations.indexOf(s.stop_id) + 1}. ` : ''}{s.stop_name || 'Chưa có tên'} ({s.stop_id})</span>
                   </label>
                 );
               })}
 
               
             </div>
-
-            <h3 className="sub-title">Tạo điểm dừng mới</h3>
-            <StopForm disabled={saving} onDraftChange={setStopDraftDirty} onAdd={stop => setNewStops(previous => [...previous, stop])} />
-            {stopDraftDirty && <p>Thêm hoặc xóa nội dung điểm dừng đang nhập trước khi lưu tuyến.</p>}
-            {newStops.length > 0 && <ol>
-              {newStops.map((stop, index) => <li key={index}>
-                {stop.stop_name} — {stop.address}{' '}
-                <button type="button" disabled={saving} onClick={() => setNewStops(previous => previous.filter((_, i) => i !== index))} aria-label={`Bỏ điểm dừng mới ${index + 1}`}>Bỏ</button>
-              </li>)}
-            </ol>}
-            <p>Điểm dừng được lưu bằng địa chỉ; cơ sở dữ liệu chưa có tọa độ để hiển thị điểm trên bản đồ.</p>
 
             <div className="divider" />
 
@@ -306,14 +261,18 @@ function AddRoute({onclose, onSave}) {
               
               <div className="stations-preview">
                 <div>Bắt đầu: {startAddress || 'Chưa có'}</div>
-                {selectedList.length || newStops.length ? listtoString([...selectedList, ...newStops]): <span className="muted">Chưa chọn trạm</span>}
+                {selectedList.length
+                  ? selectedList.map((stop, index) => (
+                    <div key={stop.stop_id || `${stop.stop_name}-${index}`}>Trạm {index + 1}: {stop.stop_name}</div>
+                  ))
+                  : <span className="muted">Chưa chọn trạm</span>}
                 <div>Kết thúc: {endAddress || 'Chưa có'}</div>
               </div>
             </div>
 
             {error && <p role="alert">{error}</p>}
             <div className="form-actions-add-route">
-              <button type="submit" className="save-btn" disabled={saving || loadingStops || Boolean(stopsError) || stopDraftDirty}>{saving ? 'Đang lưu...' : 'Lưu Tuyến xe'}</button>
+              <button type="submit" className="save-btn" disabled={saving || loadingStops || Boolean(stopsError) || Boolean(resolvingStation)}>{saving ? 'Đang lưu...' : 'Lưu Tuyến xe'}</button>
               <button type="button" className="cancel-btn" disabled={saving} onClick={onclose}>Hủy</button>
             </div>
           </form>
@@ -321,8 +280,7 @@ function AddRoute({onclose, onSave}) {
 
         <aside className="right-card" style={{height:"auto"}}>
           <div className="map-card" style={{height:"100%" ,width:"100%"}} >
-            {/* Nếu có component map sẵn thì thay placeholder bằng MapComponent */}
-            <MapComponent positionCurrent={positions} stops={selectedList}/>
+            <MapComponent positionCurrent={positions} stops={selectedList} />
           </div>
         </aside>
       </div>

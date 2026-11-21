@@ -7,6 +7,7 @@ import Tracking from "./Tracking";
 import StudentManagementPage from "./pages/maincontent/Student_management/StudentManagementPage";
 import ParentManagementPage from "./pages/maincontent/Parent_management/ParentManagementPage";
 import RouteManagementPage from "./pages/maincontent/Route_management/RouteManagementPage"
+import StopManagementPage from "./pages/maincontent/Stop_management/StopManagementPage";
 import QuanLyTaiXe from "./frontend/QuanLyTaiXe";
 import QuanLyXeBuyt from "./frontend/QuanLyXeBuyt";
 import ThongBao from "./frontend/ThongBao";
@@ -59,6 +60,7 @@ function Admin({ user, onLogout }) {
           <li onClick={() => setActivePage("QUẢN LÝ HỌC SINH")}>Quản ly học sinh</li>
           <li onClick={() => setActivePage("QUẢN LÝ PHỤ HUYNH")}>Quản lý phụ huynh</li>
           <li onClick={() => setActivePage("QUẢN LÝ TUYẾN ĐƯỜNG")}>Quản lý tuyến đường</li>
+          <li onClick={() => setActivePage("QUẢN LÝ TRẠM XE BUÝT")}>Quản lý trạm xe buýt</li>
           <li onClick={() => setActivePage("QUẢN LÝ XE BUÝT")}>Quản lý xe buýt</li>
           <li onClick={() => setActivePage("QUẢN LÝ THÔNG BÁO")}>Quản lý thông báo</li>
         </ul>
@@ -146,58 +148,61 @@ function Admin({ user, onLogout }) {
           </div>
         </div>
 
-        {/* === TRANG CHỦ === */}
-        {activePage === "TRANG CHỦ" && (
-          <>
-            <div className="stats">
-              <div className="item" onClick={() => handleCardClick("Xe Buýt", statsData.xeBuyt)}>
-                <b>{statsData.xeBuyt}</b>
-                <span>Xe Buýt</span>
+        <div className="admin-page-content">
+          {/* === TRANG CHỦ === */}
+          {activePage === "TRANG CHỦ" && (
+            <>
+              <div className="stats">
+                <div className="item" onClick={() => handleCardClick("Xe Buýt", statsData.xeBuyt)}>
+                  <b>{statsData.xeBuyt}</b>
+                  <span>Xe Buýt</span>
+                </div>
+
+                <div className="item" onClick={() => handleCardClick("Tài Xế", statsData.taiXe)}>
+                  <b>{statsData.taiXe}</b>
+                  <span>Tài Xế</span>
+                </div>
+
+                <div className="item" onClick={() => handleCardClick("Học Sinh", statsData.hocSinh)}>
+                  <b>{statsData.hocSinh}</b>
+                  <span>Học Sinh</span>
+                </div>
+
+                <div className="item" onClick={() => handleCardClick("Tuyến Đường", statsData.tuyenDuong)}>
+                  <b>{statsData.tuyenDuong}</b>
+                  <span>Tuyến Đường</span>
+                </div>
               </div>
 
-              <div className="item" onClick={() => handleCardClick("Tài Xế", statsData.taiXe)}>
-                <b>{statsData.taiXe}</b>
-                <span>Tài Xế</span>
+              <Info show={showModal} onClose={() => setShowModal(false)} title={modalTitle} value={modalValue} />
+
+              <div className="thongbao">
+                <DemoTk />
               </div>
+            </>
+          )}
 
-              <div className="item" onClick={() => handleCardClick("Học Sinh", statsData.hocSinh)}>
-                <b>{statsData.hocSinh}</b>
-                <span>Học Sinh</span>
-              </div>
+          {/* === THEO DÕI XE BUÝT === */}
+          {activePage === "THEO DÕI XE BUÝT" && <Tracking />}
 
-              <div className="item" onClick={() => handleCardClick("Tuyến Đường", statsData.tuyenDuong)}>
-                <b>{statsData.tuyenDuong}</b>
-                <span>Tuyến Đường</span>
-              </div>
-            </div>
+          {/* === QUẢN LÝ HỌC SINH === */}
+          {activePage === "QUẢN LÝ TUYẾN ĐƯỜNG" && <RouteManagementPage />}
+          {activePage === "QUẢN LÝ TRẠM XE BUÝT" && <StopManagementPage />}
 
-            <Info show={showModal} onClose={() => setShowModal(false)} title={modalTitle} value={modalValue} />
+          {/* === QUẢN LÝ HỌC SINH === */}
+          {activePage === "QUẢN LÝ HỌC SINH" && <StudentManagementPage />}
 
-            <div className="thongbao">
-              <DemoTk />
-            </div>
-          </>
-        )}
+          {activePage === "QUẢN LÝ PHỤ HUYNH" && <ParentManagementPage />}
 
-        {/* === THEO DÕI XE BUÝT === */}
-        {activePage === "THEO DÕI XE BUÝTt" && <Tracking />}
+          {/* === QUẢN LÝ TÀI XẾ === */}
+          {activePage === "QUẢN LÝ TÀI XẾ" && <QuanLyTaiXe />}
 
-        {/* === QUẢN LÝ HỌC SINH === */}
-        {activePage === "QUẢN LÝ TUYẾN ĐƯỜNG" && <RouteManagementPage />}
+          {/* === QUẢN LÝ XE BUÝT=== */}
+          {activePage === "QUẢN LÝ XE BUÝT" && <QuanLyXeBuyt />}
 
-        {/* === QUẢN LÝ HỌC SINH === */}
-        {activePage === "QUẢN LÝ HỌC SINH" && <StudentManagementPage />}
-
-        {activePage === "QUẢN LÝ PHỤ HUYNH" && <ParentManagementPage />}
-
-        {/* === QUẢN LÝ TÀI XẾ === */}
-        {activePage === "QUẢN LÝ TÀI XẾ" && <QuanLyTaiXe />}
-
-        {/* === QUẢN LÝ XE BUÝT=== */}
-        {activePage === "QUẢN LÝ XE BUÝT" && <QuanLyXeBuyt />}
-
-        {/* === QUẢN LÝ THÔNG BÁO === */}
-        {activePage === "QUẢN LÝ THÔNG BÁO" && <ThongBao />}
+          {/* === QUẢN LÝ THÔNG BÁO === */}
+          {activePage === "QUẢN LÝ THÔNG BÁO" && <ThongBao />}
+        </div>
       </div>
     </div>
   );

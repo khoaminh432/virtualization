@@ -17,7 +17,7 @@ export async function searchAddress(input) {
   return response.json();
 }
 
-export async function createRoute({ origin, destination, waypoints = [] }) {
+export async function createRoute({ origin, destination, waypoints = [], includeSteps = false }) {
   const points = [origin, ...waypoints, destination].filter(
     (point) => point?.lat != null && point?.lng != null
   );
@@ -27,7 +27,7 @@ export async function createRoute({ origin, destination, waypoints = [] }) {
     .map((point) => `${point.lng},${point.lat}`)
     .join(";");
   const response = await fetch(
-    `https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=full&geometries=geojson`
+    `https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=full&geometries=geojson${includeSteps ? "&steps=true" : ""}`
   );
   if (!response.ok) return { success: false, error: `OSRM error: ${response.status}` };
 
@@ -41,5 +41,6 @@ export async function createRoute({ origin, destination, waypoints = [] }) {
     coordinates: data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]),
     distance: data.routes[0].distance,
     duration: data.routes[0].duration,
+    ...(includeSteps ? { steps: (data.routes[0].legs || []).flatMap(leg => leg.steps || []) } : {}),
   };
 }

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import './detail_route.css';
 import routeAPI from '../../../../../api/routeAPI';
-import StopForm from '../StopForm';
 
 export function RouteDetail({ route, onSave, onDelete, onClose }) {
   const [editing, setEditing] = useState(false);
@@ -21,6 +20,8 @@ export function RouteDetail({ route, onSave, onDelete, onClose }) {
   const [stopsError, setStopsError] = useState('');
   const [revision, setRevision] = useState(0);
   const [position, setPosition] = useState('');
+  const [availableStops, setAvailableStops] = useState([]);
+  const [selectedStop, setSelectedStop] = useState('');
   const [addingStop, setAddingStop] = useState(false);
   const [stopMessage, setStopMessage] = useState('');
   const change = event => setForm(previous => ({ ...previous, [event.target.name]: event.target.value }));
@@ -29,11 +30,13 @@ export function RouteDetail({ route, onSave, onDelete, onClose }) {
     let active = true;
     setLoadingStops(true);
     setStopsError('');
-    routeAPI.getRouteStops(route.route_id)
-      .then(response => {
-        if (!Array.isArray(response.data)) throw new Error('Dữ liệu điểm dừng không hợp lệ');
+    Promise.all([routeAPI.getRouteStops(route.route_id), routeAPI.getStops()])
+      .then(([response, allResponse]) => {
+        if (!Array.isArray(response.data) || allResponse.data?.success !== true || !Array.isArray(allResponse.data.data)) throw new Error('Dữ liệu điểm dừng không hợp lệ');
         if (active) {
           setStops(response.data);
+          setAvailableStops(allResponse.data.data.filter(stop => !response.data.some(item => item.stop_id === stop.stop_id)));
+          setSelectedStop('');
           setHasLoadedStops(true);
           setPosition('');
         }
@@ -46,17 +49,24 @@ export function RouteDetail({ route, onSave, onDelete, onClose }) {
     return () => { active = false; };
   }, [route.route_id, revision]);
 
-  const addStop = async stop => {
+  const addStop = async () => {
+    if (!selectedStop) {
+      setStopMessage('Vui lòng chọn một trạm có sẵn.');
+      return;
+    }
     setAddingStop(true);
     setStopMessage('');
     try {
       await routeAPI.addRouteStop(route.route_id, {
-        ...stop,
+        stop_id: selectedStop,
         position: position === '' ? stops.length + 1 : Number(position),
         expected_stop_ids: stops.map(item => item.stop_id),
       });
       setStopMessage('Đã thêm điểm dừng.');
       setRevision(value => value + 1);
+    } catch (err) {
+      console.error('Không thể thêm điểm dừng:', err);
+      setStopMessage(err.response?.data?.message || 'Không thể thêm điểm dừng.');
     } finally {
       setAddingStop(false);
     }
@@ -118,11 +128,11 @@ export function RouteDetail({ route, onSave, onDelete, onClose }) {
           <div className="form-grid">
             <div><label className="label" htmlFor="detail-route-id">Mã tuyến</label><input id="detail-route-id" className="input" value={route.route_id} disabled /></div>
             <div><label className="label" htmlFor="detail-route-name">Tên tuyến</label><input id="detail-route-name" name="route_name" className="input" value={form.route_name} onChange={change} maxLength={100} disabled={!editing || saving} required /></div>
-            <div><label className="label" htmlFor="detail-start">Điểm bắt đầu</label><input id="detail-start" name="start_point" className="input" value={form.start_point} onChange={change} maxLength={150} disabled={!editing || saving} /></div>
-            <div><label className="label" htmlFor="detail-end">Điểm kết thúc</label><input id="detail-end" name="end_point" className="input" value={form.end_point} onChange={change} maxLength={150} disabled={!editing || saving} /></div>
+            <div><label className="label" htmlFor="detail-start">Điểm bắt đầu</label><input id="detail-start" name="start_point" className="input" value={form.start_point} onChange={change} maxLength={1000} disabled={!editing || saving} /></div>
+            <div><label className="label" htmlFor="detail-end">Điểm kết thúc</label><input id="detail-end" name="end_point" className="input" value={form.end_point} onChange={change} maxLength={1000} disabled={!editing || saving} /></div>
             <div><label className="label" htmlFor="detail-start-time">Thời gian bắt đầu</label><input id="detail-start-time" type="time" name="planned_start" className="input" value={form.planned_start} onChange={change} disabled={!editing || saving} /></div>
             <div><label className="label" htmlFor="detail-end-time">Thời gian kết thúc</label><input id="detail-end-time" type="time" name="planned_end" className="input" value={form.planned_end} onChange={change} disabled={!editing || saving} /></div>
-            <div><label className="label" htmlFor="detail-count">Số học sinh theo điểm đón</label><input id="detail-count" className="input" value={route.student_count ?? 'N/A'} disabled /></div>
+            <div><label className="label" htmlFor="detail-count">Số học sinh theo tuyến</label><input id="detail-count" className="input" value={route.student_count ?? 'N/A'} disabled /></div>
             <div><label className="label" htmlFor="detail-status">Trạng thái</label>
               <select id="detail-status" name="status" className="input" value={form.status} onChange={change} disabled={!editing || saving}>
                 <option value="">Chưa có</option><option value="Đang hoạt động">Đang hoạt động</option>
@@ -148,15 +158,21 @@ export function RouteDetail({ route, onSave, onDelete, onClose }) {
           {hasLoadedStops && (
             <>
               {!loadingStops && !stopsError && (stops.length ? <ol>{stops.map(stop => <li key={stop.stop_id}>{stop.stop_name || stop.stop_id} — {stop.address || 'Chưa có địa chỉ'}</li>)}</ol> : <p>Chưa có điểm dừng.</p>)}
-              <p>Điểm dừng được lưu bằng địa chỉ; chưa có tọa độ để hiển thị trên bản đồ.</p>
-              <StopForm disabled={saving || addingStop || loadingStops || Boolean(stopsError)} onAdd={addStop}>
+              <div className="route-stop-form">
+                <label>Điểm dừng có sẵn
+                  <select className="input" value={selectedStop} onChange={event => setSelectedStop(event.target.value)} disabled={saving || addingStop || loadingStops || Boolean(stopsError)}>
+                    <option value="">Chọn điểm dừng</option>
+                    {availableStops.map(stop => <option key={stop.stop_id} value={stop.stop_id}>{stop.stop_name || stop.stop_id}</option>)}
+                  </select>
+                </label>
                 <label>Vị trí trong tuyến
                   <select className="input" value={position || String(stops.length + 1)} onChange={event => setPosition(event.target.value)} disabled={saving || addingStop || loadingStops || Boolean(stopsError)}>
                     {stops.map((stop, index) => <option key={stop.stop_id} value={index + 1}>Trước {stop.stop_name || stop.stop_id}</option>)}
                     <option value={stops.length + 1}>Sau điểm dừng cuối</option>
                   </select>
                 </label>
-              </StopForm>
+                <button type="button" onClick={addStop} disabled={saving || addingStop || loadingStops || Boolean(stopsError) || !selectedStop}>Thêm điểm dừng</button>
+              </div>
             </>
           )}
           {stopMessage && <p role="status">{stopMessage}</p>}

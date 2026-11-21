@@ -1,5 +1,15 @@
 # API phụ huynh
 
+## Khởi động backend với Docker
+
+Chạy `docker compose up --build` trong thư mục `Project_CNPM_NEW`. Compose tự tạo
+container MySQL, tạo `DB_NAME` (mặc định `bus_map`), nạp `bus_map.sql` và chỉ
+khởi động backend sau khi database sẵn sàng. Database đã có bảng dữ liệu sẽ
+không bị ghi đè.
+
+Các biến trong `.env` là tùy chọn; mặc định local sử dụng mật khẩu
+`local_bus_password`. Không sử dụng mật khẩu mặc định cho môi trường production.
+
 Các endpoint dùng JSON và trả về `{ success, data }` khi thành công:
 
 | Phương thức | Đường dẫn | Chức năng |
@@ -27,20 +37,52 @@ và xóa phụ huynh qua các endpoint này.
 # API tuyến xe
 
 `GET /api/routes` trả về mảng tuyến, bao gồm `student_count` là số học sinh
-có điểm đón thuộc tuyến. Các trường `route_id`, `route_name`, `start_point`,
+được gán tuyến. Các trường `route_id`, `route_name`, `start_point`,
 `end_point` vẫn dùng được với những màn hình hiện tại.
 
 `POST /api/routes` nhận `route_id`, `route_name`, các trường tùy chọn
 `start_point`, `end_point`, `planned_start`, `planned_end`, `status` và
-`stop_ids` (mảng mã điểm dừng). Chỉ được chọn điểm dừng chưa thuộc tuyến;
-nếu một điểm đã được gán hoặc không tồn tại, API trả 409 và không tạo tuyến.
-Có thể gửi thêm `new_stops` là mảng `{ "stop_name", "address" }`; các điểm
-mới được tạo cùng giao dịch với tuyến, theo thứ tự sau các `stop_ids`.
+`stop_ids` (mảng không rỗng các mã trạm có sẵn theo thứ tự). Một trạm có thể
+thuộc nhiều tuyến; nếu trạm không tồn tại API trả 409 và không tạo tuyến.
+Địa chỉ điểm đầu và điểm cuối có thể dài tối đa 1000 ký tự. Khi backend khởi
+động, các cột tương ứng trong database cũ được mở rộng nếu cần.
 `GET /api/routes/:id/stops` trả danh sách điểm dừng theo thứ tự.
-`POST /api/routes/:id/stops` nhận `stop_name`, `address`, `position` (bắt đầu
+`POST /api/routes/:id/stops` nhận `stop_id`, `position` (bắt đầu
 từ 1) và `expected_stop_ids` (mảng mã điểm dừng theo thứ tự đã tải). Nếu danh
-sách đã thay đổi API trả 409 để người dùng tải lại trước khi chèn. Mã điểm dừng
-được tạo tự động; việc thêm và sắp xếp được thực hiện trong một giao dịch.
+sách đã thay đổi API trả 409 để người dùng tải lại trước khi chèn. Việc thêm
+và sắp xếp được thực hiện trong một giao dịch.
 `PUT /api/routes/:id` cập nhật các trường thông tin tuyến được gửi.
-`DELETE /api/routes/:id` trả 409 nếu tuyến còn điểm dừng, xe buýt hoặc lịch
-trình liên kết, tránh xóa dây chuyền.
+`DELETE /api/routes/:id` trả 409 nếu tuyến còn học sinh, xe buýt hoặc lịch
+trình liên kết; xóa tuyến không xóa các trạm dùng chung.
+
+# API trạm xe buýt
+
+`GET /api/stops`, `POST /api/stops`, `PUT /api/stops/:id` và
+`DELETE /api/stops/:id` quản lý trạm. POST/PUT nhận `stop_name`, `address`,
+`lat`, `lng`; cần tên và địa chỉ hoặc cặp tọa độ hợp lệ. Không thể xóa trạm
+đang gắn với tuyến, học sinh hoặc lịch sử đón trả.
+
+Học sinh có thể chọn `route_id`; khi gán hoặc thay đổi tuyến/điểm đón trả,
+các điểm đã chọn phải thuộc tuyến đó. Học sinh chưa chọn tuyến vẫn được phép
+để trống. Dữ liệu cũ có điểm đón/trả khác tuyến vẫn được giữ nguyên khi sửa
+những thông tin khác.
+
+Khi backend khởi động, migration tạo `route_stop` và `student.route_id`, chuyển
+liên kết trạm cũ sang bảng mới và gán tuyến học sinh theo trạm đón. Các cột
+`bus_stop.route_id` và `stop_order` cũ được đặt NULL sau chuyển đổi; sao lưu
+database trước khi nâng cấp và nâng cấp đồng thời các ứng dụng đọc các cột
+này. Migration cần quyền CREATE, ALTER, SELECT, INSERT và UPDATE; nếu có trạm
+tham chiếu tuyến không tồn tại, backend dừng và cần sửa dữ liệu trước.
+
+# Theo dõi xe buýt
+
+`GET /api/vehicle/tracking?route_id=...` trả các xe có tuyến mặc định hoặc có
+lịch trình cho tuyến trong ngày, kèm bản ghi vị trí mới nhất và thời điểm ghi
+nhận. Các liên kết này không xác nhận xe đang thực sự chạy trên tuyến; vị trí
+chỉ có khi thiết bị hoặc hệ thống khác đã ghi vào `bus_location`.
+
+Trang **Theo dõi xe buýt** hiển thị trạm theo thứ tự, đường đi và hướng dẫn từ
+OSRM. Điểm chưa lưu tọa độ phải được xác nhận từ gợi ý OpenStreetMap trước khi
+đưa vào đường đi; các lựa chọn gợi ý chỉ có hiệu lực trên màn hình hiện tại.
+Nếu thiếu điểm hoặc OSRM không phản hồi, trang sẽ cảnh báo rõ đường đi không đầy
+đủ hoặc chỉ là đường nối thẳng.

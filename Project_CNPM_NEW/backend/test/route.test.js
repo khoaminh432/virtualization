@@ -21,13 +21,13 @@ test('route API uses real records and protects related data', async t => {
     await t.test('returns existing route fields and student count without changing array shape', async () => {
       pool.query = async sql => {
         assert.match(sql, /COUNT\(\*\)/);
-        assert.match(sql, /s\.stop_id = bs\.stop_id/);
+        assert.match(sql, /s\.route_id = r\.route_id/);
         return [[{ route_id: 'TD1', route_name: 'Tuyến 1', student_count: 2 }]];
       };
       assert.deepEqual(await request(), { status: 200, body: [{ route_id: 'TD1', route_name: 'Tuyến 1', student_count: 2 }] });
     });
 
-    await t.test('creates route and assigns only unassigned stops transactionally', async () => {
+    await t.test('creates routes using existing stops, including shared stops', async () => {
       let committed = false;
       let released = false;
       let stopRows = 1;
@@ -35,17 +35,17 @@ test('route API uses real records and protects related data', async t => {
       pool.getConnection = async () => ({
         beginTransaction: async () => {},
         query: async (sql, values) => {
-          if (sql.startsWith('INSERT')) {
+          if (sql.startsWith('INSERT INTO route (')) {
             assert.deepEqual(values, ['TD3', 'Tuyến mới']);
             return [{ affectedRows: 1 }];
           }
-          if (sql.startsWith('UPDATE bus_stop SET stop_order')) {
-            assert.deepEqual(values, [1, 'TD3', 'S1']);
+          if (sql.startsWith('INSERT INTO route_stop')) {
+            assert.deepEqual(values, ['TD3', 'S1', 1]);
             return [{ affectedRows: 1 }];
           }
-          assert.match(sql, /WHERE route_id IS NULL/);
-          assert.deepEqual(values, ['TD3', 'S1']);
-          return [{ affectedRows: stopRows }];
+          assert.match(sql, /SELECT stop_id FROM bus_stop/);
+          assert.deepEqual(values, ['S1']);
+          return [stopRows ? [{ stop_id: 'S1' }] : []];
         },
         commit: async () => { committed = true; },
         rollback: async () => { rolledBack = true; },
@@ -61,34 +61,38 @@ test('route API uses real records and protects related data', async t => {
       assert.equal(committed, false);
     });
 
-    await t.test('creates new stops in sequence in the route transaction and rolls back on failure', async () => {
-      const queries = [];
-      let failed = false;
-      let rolledBack = false;
+    await t.test('preserves long OSM addresses and rejects values beyond the schema limit', async () => {
+      const start = 'Đường bắt đầu, '.repeat(14);
+      const end = 'Đường kết thúc, '.repeat(15);
+      let insertedValues;
       pool.getConnection = async () => ({
         beginTransaction: async () => {},
         query: async (sql, values) => {
-          queries.push({ sql, values });
-          if (failed && sql.startsWith('INSERT INTO bus_stop')) throw new Error('insert failed');
+          if (sql.startsWith('INSERT INTO route (')) insertedValues = values;
+          if (sql.startsWith('SELECT stop_id')) return [[{ stop_id: 'S1' }]];
           return [{ affectedRows: 1 }];
         },
         commit: async () => {},
-        rollback: async () => { rolledBack = true; },
+        rollback: async () => {},
         release: () => {},
       });
-      const body = { route_id: 'TD3', route_name: 'Tuyến mới', new_stops: [
-        { stop_name: ' Trạm A ', address: ' Đường A ' }, { stop_name: 'Trạm B', address: 'Đường B' },
-      ] };
-      assert.equal((await request('', 'POST', body)).status, 201);
-      const inserts = queries.filter(item => item.sql.startsWith('INSERT INTO bus_stop'));
-      assert.deepEqual(inserts.map(item => item.values.slice(1)), [
-        ['TD3', 'Trạm A', 'Đường A', 1], ['TD3', 'Trạm B', 'Đường B', 2],
-      ]);
-      assert.match(inserts[0].values[0], /^S[0-9a-f]{18}$/);
-      failed = true;
-      assert.equal((await request('', 'POST', body)).status, 500);
-      assert.equal(rolledBack, true);
-      assert.equal((await request('', 'POST', { route_id: 'TD3', route_name: 'Tên', new_stops: [{ stop_name: 'A', address: ' ' }] })).status, 400);
+      assert.equal((await request('', 'POST', {
+        route_id: 'TD9', route_name: 'Tuyến dài', start_point: start, end_point: end, stop_ids: ['S1'],
+      })).status, 201);
+      assert.deepEqual(insertedValues, ['TD9', 'Tuyến dài', start.trim(), end.trim()]);
+      assert.equal((await request('', 'POST', {
+        route_id: 'TD9', route_name: 'Tuyến dài', end_point: 'a'.repeat(1000), stop_ids: ['S1'],
+      })).status, 201);
+      const rejected = await request('', 'POST', {
+        route_id: 'TD9', route_name: 'Tuyến dài', end_point: 'a'.repeat(1001), stop_ids: ['S1'],
+      });
+      assert.equal(rejected.status, 400);
+      assert.match(rejected.body.message, /Điểm kết thúc.*1000/);
+    });
+
+    await t.test('rejects new stops and empty routes', async () => {
+      assert.equal((await request('', 'POST', { route_id: 'TD3', route_name: 'Tên', stop_ids: [] })).status, 400);
+      assert.equal((await request('', 'POST', { route_id: 'TD3', route_name: 'Tên', stop_ids: ['S1'], new_stops: [{ stop_name: 'A' }] })).status, 400);
     });
 
     await t.test('inserts a stop at the requested position and rejects stale lists', async () => {
@@ -99,7 +103,8 @@ test('route API uses real records and protects related data', async t => {
         beginTransaction: async () => {},
         query: async (sql, values) => {
           if (sql.startsWith('SELECT route_id')) return [[{ route_id: 'TD1' }]];
-          if (sql.startsWith('SELECT stop_id')) return [[{ stop_id: 'A' }, { stop_id: 'B' }]];
+          if (sql.includes('FROM route_stop')) return [[{ stop_id: 'A' }, { stop_id: 'B' }]];
+          if (sql.includes('FROM bus_stop')) return [[{ stop_id: 'C' }]];
           if (sql.startsWith('UPDATE')) orderedUpdates.push(values);
           return [{ affectedRows: 1 }];
         },
@@ -107,7 +112,7 @@ test('route API uses real records and protects related data', async t => {
         rollback: async () => { rolledBack = true; },
         release: () => {},
       });
-      const body = { stop_name: 'Trạm mới', address: 'Địa chỉ', position: 2, expected_stop_ids: ['A', 'B'] };
+      const body = { stop_id: 'C', position: 2, expected_stop_ids: ['A', 'B'] };
       const result = await request('/TD1/stops', 'POST', body);
       assert.equal(result.status, 201);
       assert.equal(committed, true);
@@ -123,10 +128,12 @@ test('route API uses real records and protects related data', async t => {
       let exists = true;
       pool.query = async sql => {
         if (sql.startsWith('SELECT route_id')) return [exists ? [{ route_id: 'TD1' }] : []];
-        assert.match(sql, /ORDER BY stop_order IS NULL, stop_order, stop_id/);
-        return [[{ stop_id: 'S1', stop_order: 1 }]];
+        assert.match(sql, /ORDER BY rs\.stop_order IS NULL, rs\.stop_order, bs\.stop_id/);
+        return [[{ stop_id: 'S1', stop_order: 1, latitude: 10.1, longitude: 106.1 }]];
       };
-      assert.deepEqual((await request('/TD1/stops')).body, [{ stop_id: 'S1', stop_order: 1 }]);
+      assert.deepEqual((await request('/TD1/stops')).body, [
+        { stop_id: 'S1', stop_order: 1, latitude: 10.1, longitude: 106.1 },
+      ]);
       exists = false;
       assert.equal((await request('/TD1/stops')).status, 404);
     });
@@ -152,13 +159,13 @@ test('route API uses real records and protects related data', async t => {
         rollback: async () => { rolledBack = true; },
         release: () => { released = true; },
       });
-      assert.equal((await request('', 'POST', { route_id: 'TD3', route_name: 'Tuyến mới' })).status, 500);
+      assert.equal((await request('', 'POST', { route_id: 'TD3', route_name: 'Tuyến mới', stop_ids: ['S1'] })).status, 500);
       assert.equal(rolledBack, true);
       assert.equal(released, true);
     });
 
-    await t.test('blocks deletion when any related stops, buses or schedules exist', async () => {
-      for (const relatedTable of ['bus_stop', 'bus ', 'bus_schedule']) {
+    await t.test('blocks deletion when related students, buses or schedules exist', async () => {
+      for (const relatedTable of ['student', 'bus ', 'bus_schedule']) {
         let deleted = false;
         let released = false;
         pool.getConnection = async () => ({

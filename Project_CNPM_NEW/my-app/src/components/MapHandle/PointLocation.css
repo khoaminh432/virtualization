@@ -112,27 +112,6 @@
   letter-spacing: 0.5px;
 }
 
-/* Close button styling (Goong default) */
-.mapboxgl-popup-close-button {
-  color: #6b7280;
-  font-size: 1.4em;
-  padding: 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.mapboxgl-popup-close-button:hover {
-  color: #0f172a;
-  transform: scale(1.2);
-}
-
-/* Arrow pointer adjustment */
-.mapboxgl-popup-tip {
-  border-top-color: white;
-}
-
 /* Responsive adjustment for mobile */
 @media (max-width: 768px) {
   .point-marker-container {

@@ -144,6 +144,8 @@ CREATE TABLE `bus_stop` (
   `stop_name` varchar(100) DEFAULT NULL,
   `address` varchar(255) DEFAULT NULL,
   `stop_order` int(11) DEFAULT NULL,
+  `latitude` decimal(10,7) DEFAULT NULL,
+  `longitude` decimal(10,7) DEFAULT NULL,
   PRIMARY KEY (`stop_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -296,8 +298,8 @@ INSERT INTO `parent` (`parent_id`, `user_id`, `name`, `phone`, `age`, `sex`, `em
 CREATE TABLE `route` (
   `route_id` varchar(20) NOT NULL,
   `route_name` varchar(100) DEFAULT NULL,
-  `start_point` varchar(150) DEFAULT NULL,
-  `end_point` varchar(150) DEFAULT NULL,
+  `start_point` varchar(1000) DEFAULT NULL,
+  `end_point` varchar(1000) DEFAULT NULL,
   `planned_start` time DEFAULT NULL,
   `planned_end` time DEFAULT NULL,
   `total_students` int(11) DEFAULT 0,
@@ -325,6 +327,7 @@ INSERT INTO `route` (`route_id`, `route_name`, `start_point`, `end_point`, `plan
 CREATE TABLE `student` (
   `student_id` varchar(20) NOT NULL,
   `parent_id` varchar(20) DEFAULT NULL,
+  `route_id` varchar(20) DEFAULT NULL,
   `stop_id` varchar(20) DEFAULT NULL,
   `dropoff_stop_id` varchar(20) DEFAULT NULL,
   `name` varchar(100) DEFAULT NULL,

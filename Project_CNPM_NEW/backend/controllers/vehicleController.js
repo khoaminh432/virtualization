@@ -4,10 +4,20 @@ const axios = require('axios');
 // Cache tạm thời trong memory
 const geocodeCache = {}; // key = address, value = {lat, lng}
 
+function getStoredCoordinates(stop) {
+    const lat = Number(stop.latitude);
+    const lng = Number(stop.longitude);
+    if (stop.latitude == null || stop.longitude == null ||
+        !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+        !Number.isFinite(lng) || lng < -180 || lng > 180) return null;
+    return { lat, lng };
+}
+
 /**
  * Geocode address bằng OSM Nominatim
  */
 async function geocodeOSM(address) {
+    if (!address) return null;
     if (geocodeCache[address]) return geocodeCache[address];
 
     try {
@@ -22,11 +32,10 @@ async function geocodeOSM(address) {
             return coords;
         }
 
-        // fallback nếu OSM không trả kết quả
-        return { lat: 0, lng: 0 };
+        return null;
     } catch (err) {
         console.error('OSM Geocoding error:', err.message);
-        return { lat: 0, lng: 0 };
+        return null;
     }
 }
 
@@ -43,8 +52,8 @@ async function getRoute(req, res) {
         // Geocode tất cả stops cùng lúc
         const geocodedStops = await Promise.all(
             stops.map(async stop => {
-                const coords = await geocodeOSM(stop.address);
-                return { ...stop, lat: coords.lat, lng: coords.lng };
+                const coords = getStoredCoordinates(stop) || await geocodeOSM(stop.address);
+                return { ...stop, lat: coords?.lat ?? null, lng: coords?.lng ?? null };
             })
         );
 
@@ -67,8 +76,8 @@ async function getAllRoutes(req, res) {
             routes.map(async route => {
                 const stops = await Promise.all(
                     route.stops.map(async stop => {
-                        const coords = await geocodeOSM(stop.address);
-                        return { ...stop, lat: coords.lat, lng: coords.lng };
+                        const coords = getStoredCoordinates(stop) || await geocodeOSM(stop.address);
+                        return { ...stop, lat: coords?.lat ?? null, lng: coords?.lng ?? null };
                     })
                 );
                 return { ...route, stops };

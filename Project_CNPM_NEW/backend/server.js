@@ -11,7 +11,9 @@ const driverRoutes = require('./route/driver.js');
 const busRoutes = require('./route/bus.js');
 const scheduleRoutes = require('./route/schedule.js');
 const routeRoutes = require('./route/route.js');
+const stopRoutes = require('./route/stops.js');
 const notificationRoutes = require('./route/notification.js');
+const { initializeDatabase } = require('./db/initialize');
 const app = express();
 const PORT = process.env.PORT||5000; 
 const corsOrigins = [
@@ -44,6 +46,7 @@ app.use('/api/drivers', driverRoutes);
 app.use('/api/buses', busRoutes);
 app.use('/api/schedules', scheduleRoutes);
 app.use('/api/routes', routeRoutes);
+app.use('/api/stops', stopRoutes);
 app.use('/api/notifications', notificationRoutes);
 
 app.use('/api/students', studentRoutes);
@@ -61,10 +64,19 @@ app.get('/api/health', (req, res) => {
  * CRON JOB: TỰ ĐỘNG QUÉT VÀ GỬI THÔNG BÁO (CHẠY MỖI PHÚT)
  * ================================================================== */
 
-if (require.main === module) {
-  app.listen(PORT, () => {
+async function startServer() {
+  await initializeDatabase();
+  return app.listen(PORT, () => {
     console.log(`Backend server đang chạy tại http://localhost:${PORT}`);
   });
 }
 
+if (require.main === module) {
+  startServer().catch((error) => {
+    console.error('Không thể khởi động backend:', error);
+    process.exitCode = 1;
+  });
+}
+
 module.exports = app;
+module.exports.startServer = startServer;

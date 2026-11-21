@@ -1,6 +1,5 @@
 // File: backend/route/route.js
 const express = require('express');
-const { randomBytes } = require('node:crypto');
 const router = express.Router();
 const pool = require('../db.js');
 
@@ -14,8 +13,7 @@ router.get('/', async (req, res) => {
     const sql = `
       SELECT r.*,
         (SELECT COUNT(*) FROM student s
-         JOIN bus_stop bs ON s.stop_id = bs.stop_id
-         WHERE bs.route_id = r.route_id) AS student_count
+         WHERE s.route_id = r.route_id) AS student_count
       FROM route r
       ORDER BY r.route_id ASC
     `;
@@ -31,7 +29,7 @@ const fields = ['route_name', 'start_point', 'end_point', 'planned_start', 'plan
 
 function validateRoute(body, creating) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return 'Dữ liệu tuyến không hợp lệ';
-  const allowed = creating ? ['route_id', 'stop_ids', 'new_stops', ...fields] : fields;
+  const allowed = creating ? ['route_id', 'stop_ids', ...fields] : fields;
   if (Object.keys(body).some(key => !allowed.includes(key))) return 'Dữ liệu chứa trường không được hỗ trợ';
   if (creating && (typeof body.route_id !== 'string' || !body.route_id.trim() || body.route_id.trim().length > 20)) {
     return 'Mã tuyến là bắt buộc và không quá 20 ký tự';
@@ -41,8 +39,8 @@ function validateRoute(body, creating) {
     return 'Tên tuyến là bắt buộc và không quá 100 ký tự';
   }
   for (const field of ['start_point', 'end_point']) {
-    if (body[field] != null && (typeof body[field] !== 'string' || body[field].trim().length > 150)) {
-      return `${field} không hợp lệ hoặc vượt quá 150 ký tự`;
+    if (body[field] != null && (typeof body[field] !== 'string' || body[field].trim().length > 1000)) {
+      return `${field === 'start_point' ? 'Điểm bắt đầu' : 'Điểm kết thúc'} không hợp lệ hoặc vượt quá 1000 ký tự`;
     }
   }
   for (const field of ['planned_start', 'planned_end']) {
@@ -53,35 +51,15 @@ function validateRoute(body, creating) {
   if (body.status != null && !['Đang hoạt động', 'Ngưng hoạt động', 'Bảo trì'].includes(body.status)) {
     return 'Trạng thái tuyến không hợp lệ';
   }
-  if (creating && body.stop_ids !== undefined &&
-      (!Array.isArray(body.stop_ids) || body.stop_ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 20) ||
+  if (creating &&
+      (!Array.isArray(body.stop_ids) || !body.stop_ids.length || body.stop_ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 20) ||
        new Set(body.stop_ids).size !== body.stop_ids.length)) {
-    return 'Danh sách điểm dừng không hợp lệ';
-  }
-  if (creating && body.new_stops !== undefined &&
-      (!Array.isArray(body.new_stops) || body.new_stops.some(stop => !validStop(stop)))) {
-    return 'Tên và địa chỉ điểm dừng là bắt buộc';
+    return 'Vui lòng chọn ít nhất một điểm dừng có sẵn hợp lệ';
   }
   if (!creating && !fields.some(field => Object.prototype.hasOwnProperty.call(body, field))) {
     return 'Cần ít nhất một trường để cập nhật';
   }
   return null;
-}
-
-function validStop(stop) {
-  return stop && typeof stop === 'object' && !Array.isArray(stop) &&
-    Object.keys(stop).every(key => ['stop_name', 'address'].includes(key)) &&
-    typeof stop.stop_name === 'string' && stop.stop_name.trim().length > 0 && stop.stop_name.trim().length <= 100 &&
-    typeof stop.address === 'string' && stop.address.trim().length > 0 && stop.address.trim().length <= 255;
-}
-
-async function insertStop(connection, routeId, stop, order) {
-  const id = `S${randomBytes(9).toString('hex')}`;
-  await connection.query(
-    'INSERT INTO bus_stop (stop_id, route_id, stop_name, address, stop_order) VALUES (?, ?, ?, ?, ?)',
-    [id, routeId, stop.stop_name.trim(), stop.address.trim(), order]
-  );
-  return id;
 }
 
 function routeError(res, error, action) {
@@ -96,27 +74,22 @@ router.post('/', async (req, res) => {
 
   const columns = ['route_id', ...fields.filter(field => Object.prototype.hasOwnProperty.call(req.body, field))];
   const values = columns.map(field => typeof req.body[field] === 'string' ? req.body[field].trim() : req.body[field]);
-  const stopIds = req.body.stop_ids || [];
+  const stopIds = req.body.stop_ids;
   let connection;
   try {
     connection = await pool.getConnection();
     await connection.beginTransaction();
     await connection.query(`INSERT INTO route (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values);
-    if (stopIds.length) {
-      const [result] = await connection.query(
-        `UPDATE bus_stop SET route_id = ? WHERE route_id IS NULL AND stop_id IN (${stopIds.map(() => '?').join(', ')})`,
-        [values[0], ...stopIds]
-      );
-      if (result.affectedRows !== stopIds.length) {
-        await connection.rollback();
-        return res.status(409).json({ message: 'Điểm dừng không tồn tại hoặc đã thuộc tuyến khác. Vui lòng tải lại danh sách.' });
-      }
-      for (let i = 0; i < stopIds.length; i++) {
-        await connection.query('UPDATE bus_stop SET stop_order = ? WHERE route_id = ? AND stop_id = ?', [i + 1, values[0], stopIds[i]]);
-      }
+    const [stops] = await connection.query(
+      `SELECT stop_id FROM bus_stop WHERE stop_id IN (${stopIds.map(() => '?').join(', ')}) FOR UPDATE`,
+      stopIds
+    );
+    if (stops.length !== stopIds.length) {
+      await connection.rollback();
+      return res.status(409).json({ message: 'Điểm dừng không tồn tại. Vui lòng tải lại danh sách.' });
     }
-    for (const [index, stop] of (req.body.new_stops || []).entries()) {
-      await insertStop(connection, values[0], stop, stopIds.length + index + 1);
+    for (const [index, id] of stopIds.entries()) {
+      await connection.query('INSERT INTO route_stop (route_id, stop_id, stop_order) VALUES (?, ?, ?)', [values[0], id, index + 1]);
     }
     await connection.commit();
     res.status(201).json({ message: 'Tạo tuyến thành công' });
@@ -135,7 +108,9 @@ router.get('/:id/stops', async (req, res) => {
     const [routes] = await pool.query('SELECT route_id FROM route WHERE route_id = ?', [req.params.id]);
     if (!routes.length) return res.status(404).json({ message: 'Không tìm thấy tuyến' });
     const [stops] = await pool.query(
-      'SELECT stop_id, stop_name, address, stop_order FROM bus_stop WHERE route_id = ? ORDER BY stop_order IS NULL, stop_order, stop_id',
+      `SELECT bs.stop_id, bs.stop_name, bs.address, rs.stop_order, bs.latitude, bs.longitude
+       FROM route_stop rs JOIN bus_stop bs ON bs.stop_id = rs.stop_id
+       WHERE rs.route_id = ? ORDER BY rs.stop_order IS NULL, rs.stop_order, bs.stop_id`,
       [req.params.id]
     );
     res.json(stops);
@@ -145,11 +120,11 @@ router.get('/:id/stops', async (req, res) => {
 });
 
 router.post('/:id/stops', async (req, res) => {
-  const { stop_name, address, position, expected_stop_ids } = req.body || {};
-  if (!validStop({ stop_name, address }) || !Number.isInteger(position) || position < 1 ||
+  const { stop_id, position, expected_stop_ids } = req.body || {};
+  if (typeof stop_id !== 'string' || !stop_id.trim() || stop_id.length > 20 || !Number.isInteger(position) || position < 1 ||
       !Array.isArray(expected_stop_ids) || expected_stop_ids.some(id => typeof id !== 'string') ||
-      Object.keys(req.body || {}).some(key => !['stop_name', 'address', 'position', 'expected_stop_ids'].includes(key))) {
-    return res.status(400).json({ message: 'Tên, địa chỉ và vị trí điểm dừng không hợp lệ' });
+      Object.keys(req.body || {}).some(key => !['stop_id', 'position', 'expected_stop_ids'].includes(key))) {
+    return res.status(400).json({ message: 'Điểm dừng hoặc vị trí không hợp lệ' });
   }
   let connection;
   try {
@@ -161,7 +136,7 @@ router.post('/:id/stops', async (req, res) => {
       return res.status(404).json({ message: 'Không tìm thấy tuyến' });
     }
     const [stops] = await connection.query(
-      'SELECT stop_id FROM bus_stop WHERE route_id = ? ORDER BY stop_order IS NULL, stop_order, stop_id FOR UPDATE',
+      'SELECT stop_id FROM route_stop WHERE route_id = ? ORDER BY stop_order IS NULL, stop_order, stop_id FOR UPDATE',
       [req.params.id]
     );
     if (position > stops.length + 1 || stops.length !== expected_stop_ids.length ||
@@ -169,13 +144,18 @@ router.post('/:id/stops', async (req, res) => {
       await connection.rollback();
       return res.status(409).json({ message: 'Danh sách điểm dừng đã thay đổi. Vui lòng tải lại.' });
     }
-    const id = await insertStop(connection, req.params.id, { stop_name, address }, position);
-    stops.splice(position - 1, 0, { stop_id: id });
+    const [existingStop] = await connection.query('SELECT stop_id FROM bus_stop WHERE stop_id = ? FOR UPDATE', [stop_id]);
+    if (!existingStop.length || stops.some(stop => stop.stop_id === stop_id)) {
+      await connection.rollback();
+      return res.status(409).json({ message: 'Điểm dừng không tồn tại hoặc đã thuộc tuyến này.' });
+    }
+    await connection.query('INSERT INTO route_stop (route_id, stop_id, stop_order) VALUES (?, ?, ?)', [req.params.id, stop_id, position]);
+    stops.splice(position - 1, 0, { stop_id });
     for (const [index, stop] of stops.entries()) {
-      await connection.query('UPDATE bus_stop SET stop_order = ? WHERE route_id = ? AND stop_id = ?', [index + 1, req.params.id, stop.stop_id]);
+      await connection.query('UPDATE route_stop SET stop_order = ? WHERE route_id = ? AND stop_id = ?', [index + 1, req.params.id, stop.stop_id]);
     }
     await connection.commit();
-    res.status(201).json({ message: 'Thêm điểm dừng thành công', stop_id: id });
+    res.status(201).json({ message: 'Thêm điểm dừng thành công', stop_id });
   } catch (error) {
     if (connection) {
       try { await connection.rollback(); } catch (rollbackError) { console.error('Lỗi hoàn tác thêm điểm dừng:', rollbackError); }
@@ -211,14 +191,14 @@ router.delete('/:id', async (req, res) => {
       return res.status(404).json({ message: 'Không tìm thấy tuyến' });
     }
     for (const sql of [
-      'SELECT stop_id FROM bus_stop WHERE route_id = ? LIMIT 1 FOR UPDATE',
+      'SELECT student_id FROM student WHERE route_id = ? LIMIT 1 FOR UPDATE',
       'SELECT bus_id FROM bus WHERE default_route_id = ? LIMIT 1 FOR UPDATE',
       'SELECT schedule_id FROM bus_schedule WHERE route_id = ? LIMIT 1 FOR UPDATE',
     ]) {
       const [rows] = await connection.query(sql, [req.params.id]);
       if (rows.length) {
         await connection.commit();
-        return res.status(409).json({ message: 'Không thể xóa tuyến đang có điểm dừng, xe buýt hoặc lịch trình liên kết' });
+        return res.status(409).json({ message: 'Không thể xóa tuyến đang có học sinh, xe buýt hoặc lịch trình liên kết' });
       }
     }
     await connection.query('DELETE FROM route WHERE route_id = ?', [req.params.id]);

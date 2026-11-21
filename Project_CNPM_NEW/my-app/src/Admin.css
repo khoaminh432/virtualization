@@ -6,6 +6,7 @@ body {
 .container {
   display: flex;
   height: 100vh;
+  overflow: hidden;
 }
 
 /* Sidebar */
@@ -16,6 +17,7 @@ body {
   border-right: 1px solid #ddd; /* đường viền bên phải */
   box-shadow: 2px 0 5px rgba(0,0,0,0.1); /* tạo hiệu ứng nổi */
   height: 100vh;               /* full chiều cao */
+  overflow-y: auto;
 }
 
 .sidebar h2 {
@@ -45,6 +47,15 @@ body {
   display: flex;
   flex-direction: column;
   background: #F0F2F5;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.admin-page-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .main1 {
   flex: 1;
