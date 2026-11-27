@@ -5,7 +5,8 @@
 Frontend và backend là **hai Vercel project riêng**. Đặt Root Directory lần lượt là `Project_CNPM_NEW/my-app` (frontend) và `Project_CNPM_NEW/backend` (backend).
 
 1. Ở Vercel project **frontend**, đặt biến môi trường `REACT_APP_API_URL=https://virtualization-4xwk.vercel.app/api` cho Production (và Preview nếu cần). Giá trị mặc định trong frontend cũng trỏ tới URL này; biến môi trường dùng để đổi backend khi cần. CRA đóng gói biến này lúc build.
-2. Ở Vercel project **backend**, đặt các biến môi trường sau:
+2. Ở Vercel project **backend**, đặt các biến môi trường sau. Với Aiven, lấy
+   host, port, user, password và database từ thông tin kết nối của service:
 
    | Biến | Giá trị |
    | --- | --- |
@@ -15,6 +16,9 @@ Frontend và backend là **hai Vercel project riêng**. Đặt Root Directory l�
    | `DB_USER` | Tài khoản MySQL |
    | `DB_PASSWORD` | Mật khẩu MySQL |
    | `DB_NAME` | Tên database |
+   | `DB_SSL` | `true` |
+   | `DB_SSL_REJECT_UNAUTHORIZED` | `true` |
+   | `DB_SSL_CA` | PEM CA nếu Aiven yêu cầu CA riêng (tùy chọn) |
 
 Không dùng `localhost`, `db` của Docker hoặc `DB_PORT_HOST` cho `DB_HOST`/`DB_PORT` trên Vercel. Vercel cần truy cập được database qua mạng; database phải cho phép kết nối từ ứng dụng Vercel.
 3. Redeploy cả hai project sau khi đổi Root Directory hoặc Environment Variables. File `.env.example` trong repository không tự trở thành Environment Variables của Vercel.
@@ -23,6 +27,44 @@ Không dùng `localhost`, `db` của Docker hoặc `DB_PORT_HOST` cho `DB_HOST`/
 Nếu API dữ liệu trả lỗi `ECONNREFUSED 127.0.0.1:3306`, backend chưa được cấu hình MySQL trên Vercel. Hãy đặt `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` và `DB_NAME` trong **backend project**, dùng địa chỉ MySQL có thể truy cập từ Internet; sau đó redeploy backend. Để frontend gọi backend khác domain, đặt `CORS_ORIGIN` bằng origin chính xác của frontend (ví dụ `https://<frontend>.vercel.app`, không kèm `/` hoặc đường dẫn), rồi redeploy backend.
 
 Không đưa mật khẩu database vào Git hoặc vào biến `REACT_APP_*`; những biến có tiền tố này được đóng gói vào frontend.
+
+## Truy vấn Aiven bằng Docker
+
+Image này chỉ khởi chạy MySQL client; không khởi động backend, database local,
+không nạp schema và không gắn volume MySQL local. Dùng tài khoản Aiven chỉ có
+quyền đọc để tránh vô tình sửa dữ liệu: client không tự giới hạn câu lệnh SQL.
+Lấy host, port, user, tên database và chứng chỉ CA từ Aiven Console. Không dùng
+user quản trị nếu chỉ cần xem dữ liệu.
+
+Từ thư mục `Project_CNPM_NEW`, build image:
+
+```powershell
+docker build -f .\deploy\Dockerfile.aiven-client -t g5bus-aiven-client:local .\deploy
+```
+
+Tải CA của Aiven vào một đường dẫn trên máy, ví dụ `C:\aiven\ca.pem`, rồi chạy
+(thay các giá trị trong dấu `<>`):
+
+```powershell
+docker run --rm -it `
+  --mount "type=bind,source=C:\aiven\ca.pem,target=/certs/ca.pem,readonly" `
+  g5bus-aiven-client:local `
+  --host=<AIVEN_HOST> --port=<AIVEN_PORT> --user=<READ_ONLY_USER> `
+  --ssl-mode=VERIFY_IDENTITY --ssl-ca=/certs/ca.pem --password <DB_NAME>
+```
+
+Nhập mật khẩu khi được hỏi; không đưa mật khẩu vào lệnh, image hoặc Git.
+`VERIFY_IDENTITY` xác minh cả chứng chỉ và hostname. Nếu chứng chỉ không đọc
+được, cấp quyền đọc file CA cho user trong container. Trong MySQL client:
+
+```sql
+SHOW TABLES;
+SELECT * FROM users LIMIT 10;
+EXIT;
+```
+
+Đây là dữ liệu thật trên Aiven, không phải database local. Tài khoản chỉ đọc
+phải được tạo và cấp quyền ở Aiven trước; image không tự tạo tài khoản.
 
 ## 1) Chuẩn bị prerequisite
 
@@ -134,8 +176,8 @@ deploy thư mục `Project_CNPM_NEW/my-app` bằng `--prod` sau khi CI thành c�
 `REACT_APP_API_URL` phải được cấu hình trong Vercel frontend project; backend
 Vercel project cần có các biến database và `CORS_ORIGIN` riêng.
 
-4. Với triển khai server thủ công, clone repo (hoặc copy `docker-compose.prod.yml`),
-   tạo file `.env` từ `.env.example`, rồi chạy `docker compose pull` và
-   `docker compose up -d`.
+Docker Compose trong repository chỉ phục vụ kiểm thử local và luôn dùng MySQL
+container local. Không dùng Compose để kết nối Aiven; backend Vercel kết nối
+Aiven bằng các Environment Variables đã cấu hình trong Vercel project.
 
 Package GHCR mặc định private. Vào GitHub Packages → image → Package settings → đổi visibility nếu muốn pull không cần token.

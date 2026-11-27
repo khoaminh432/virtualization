@@ -12,4 +12,6 @@ ENV PORT=5000
 
 EXPOSE 5000
 
+USER node
+
 CMD ["npm", "start"]

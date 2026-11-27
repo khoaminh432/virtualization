@@ -1,14 +1,21 @@
 # API phụ huynh
 
-## Khởi động backend với Docker
+## Docker chỉ dùng để kiểm thử local
 
-Chạy `docker compose up --build` trong thư mục `Project_CNPM_NEW`. Compose tự tạo
-container MySQL, tạo `DB_NAME` (mặc định `bus_map`), nạp `bus_map.sql` và chỉ
-khởi động backend sau khi database sẵn sàng. Database đã có bảng dữ liệu sẽ
-không bị ghi đè.
+Chạy `docker compose up --build` trong thư mục `Project_CNPM_NEW`. Compose tạo
+MySQL local, nạp `bus_map.sql` và chờ database sẵn sàng trước khi chạy backend.
+Backend kết nối tới service `db:3306`; cấu hình Aiven trong `DB_*` không được
+dùng trong Docker local. Đặt `LOCAL_DB_ROOT_PASSWORD` hoặc `LOCAL_DB_NAME` nếu
+cần thay đổi thông tin database local; mặc định là `local_bus_password` và
+`bus_map`. MySQL từ máy host có thể truy cập tại `localhost:3307`.
 
-Các biến trong `.env` là tùy chọn; mặc định local sử dụng mật khẩu
-`local_bus_password`. Không sử dụng mật khẩu mặc định cho môi trường production.
+Image backend chạy bằng user `node` (không phải root).
+
+## Aiven cho backend trên Vercel
+
+Chỉ cấu hình thông tin Aiven trong Environment Variables của Vercel backend
+project, không đưa chúng vào cấu hình Docker local. Xem hướng dẫn tại
+`../deploy/README.md`.
 
 Các endpoint dùng JSON và trả về `{ success, data }` khi thành công:
 

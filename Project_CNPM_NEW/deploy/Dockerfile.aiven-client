@@ -1,0 +1,8 @@
+FROM mysql:8.0
+
+ENV MYSQL_HISTFILE=/dev/null
+
+USER mysql
+
+ENTRYPOINT ["mysql"]
+CMD ["--help"]
