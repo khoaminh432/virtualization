@@ -148,38 +148,47 @@ Trước production cần rà soát lại binding, firewall, secret DB và tài 
 
 Pipeline nằm ở `.github/workflows/ci-cd.yml`.
 
-**CI** (mọi pull request và push vào `main`, `master`, `staging`):
+**CI** (pull request, push vào `main`, `master`, `staging` và chạy thủ công):
 
 - Backend: `npm ci` + `npm test` (`GET /health`)
-- Frontend: `npm test` + `npm run build` (artifact `frontend-build`)
-- Docker: build image backend/frontend
+- Frontend: `npm ci` + `npm test` + `npm run build`
+- Docker: build backend có cache và frontend development; kiểm tra Compose
+  với MySQL, healthcheck và API qua proxy frontend
 
 **CD** (push vào `main`):
 
-- Đẩy image lên GitHub Container Registry:
-  - `ghcr.io/<owner>/g5bus-backend`
-  - `ghcr.io/<owner>/g5bus-frontend`
-- Deploy frontend lên Vercel khi repository variable `ENABLE_VERCEL_DEPLOY=true`
+- Đẩy backend image lên `ghcr.io/<owner>/g5bus-backend` với tag SHA và `latest`
+- Khi `ENABLE_VERCEL_DEPLOY=true`, deploy backend rồi frontend lên hai Vercel
+  project riêng. Frontend không deploy nếu backend deploy thất bại.
 
 ### Bật deploy tự động
 
 1. Tạo GitHub Environment tên `production`
-2. Repository variable: `ENABLE_VERCEL_DEPLOY` = `true` nếu muốn deploy Vercel
+2. Repository variable: `ENABLE_VERCEL_DEPLOY` = `true` để deploy cả hai project
 3. Secrets Vercel:
 
 | Secret | Ý nghĩa |
 | --- | --- |
-| `VERCEL_TOKEN` | Token deploy frontend lên Vercel |
-| `VERCEL_ORG_ID` | Vercel organization/team ID |
+| `VERCEL_TOKEN` | Token có quyền deploy cả hai project |
+| `VERCEL_ORG_ID` | Vercel organization/team ID chung |
+| `VERCEL_BACKEND_PROJECT_ID` | ID project backend |
 | `VERCEL_PROJECT_ID` | Vercel frontend project ID |
 
-Tạo repository variable `ENABLE_VERCEL_DEPLOY=true` để bật job Vercel. Job này
-deploy thư mục `Project_CNPM_NEW/my-app` bằng `--prod` sau khi CI thành công.
+Job chạy Vercel CLI từ root repository với Root Directory riêng cho
+`Project_CNPM_NEW/backend` và `Project_CNPM_NEW/my-app`, dùng `--prod` sau khi
+CI và publish thành công. Tắt Git-triggered production
+deployments độc lập của hai Vercel project để tránh bỏ qua thứ tự này.
 `REACT_APP_API_URL` phải được cấu hình trong Vercel frontend project; backend
 Vercel project cần có các biến database và `CORS_ORIGIN` riêng.
 
-Docker Compose trong repository chỉ phục vụ kiểm thử local và luôn dùng MySQL
-container local. Không dùng Compose để kết nối Aiven; backend Vercel kết nối
-Aiven bằng các Environment Variables đã cấu hình trong Vercel project.
+Deploy hai project không phải thao tác nguyên tử: nếu bước frontend thất bại
+hoặc workflow bị hủy, cần kiểm tra và triển khai lại/rollback. Vercel không gọi
+`startServer()` nên không tự chạy khởi tạo hoặc migration database của Docker;
+chuẩn bị schema và migration riêng trước khi deploy. `/health` không xác minh
+database, hãy kiểm tra endpoint dữ liệu như `/api/routes` sau deploy.
+
+Docker Compose trong repository chỉ phục vụ phát triển và kiểm thử với MySQL
+container local. Backend Vercel kết nối Aiven bằng Environment Variables của
+Vercel project; image trên GHCR không tự deploy lên VPS.
 
 Package GHCR mặc định private. Vào GitHub Packages → image → Package settings → đổi visibility nếu muốn pull không cần token.

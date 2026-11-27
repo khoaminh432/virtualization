@@ -69,25 +69,51 @@ jobs:
         env:
           CI: "true"
 
-  # 3. Kiểm tra Docker images trên mọi PR và branch được hỗ trợ
+  # 3. Kiểm thử tích hợp với MySQL và Docker Compose
   docker-build:
-    name: Build Docker images
+    name: Docker integration test
     needs: [backend-test, frontend-build-test]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
       - name: Validate Compose configuration
-        run: docker compose -f Project_CNPM_NEW/docker-compose.yml config
+        run: docker compose -p g5bus-ci -f Project_CNPM_NEW/docker-compose.yml config
 
-      - name: Build Docker images
-        run: docker compose -f Project_CNPM_NEW/docker-compose.yml build
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: Project_CNPM_NEW/backend
+          load: true
+          tags: g5bus-ci-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
 
-  # 4. Đẩy images lên GHCR sau khi kiểm thử thành công
+      - name: Build frontend development image
+        run: docker compose -p g5bus-ci -f Project_CNPM_NEW/docker-compose.yml build frontend
+
+      - name: Start and test application
+        run: |
+          docker compose -p g5bus-ci -f Project_CNPM_NEW/docker-compose.yml up -d --no-build --wait --wait-timeout 240 db backend frontend
+          curl --fail --silent --show-error http://127.0.0.1:3000/ > /dev/null
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/routes | node -e "let body = ''; process.stdin.on('data', chunk => body += chunk); process.stdin.on('end', () => { if (!Array.isArray(JSON.parse(body))) process.exit(1); });"
+
+      - name: Show Compose logs on failure
+        if: failure()
+        run: docker compose -p g5bus-ci -f Project_CNPM_NEW/docker-compose.yml logs --no-color
+
+      - name: Remove CI containers and volumes
+        if: always()
+        run: docker compose -p g5bus-ci -f Project_CNPM_NEW/docker-compose.yml down --volumes --remove-orphans
+
+  # 4. Đẩy backend image lên GHCR sau khi kiểm thử thành công
   publish:
-    name: Publish Docker images
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    name: Publish backend image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: docker-build
     runs-on: ubuntu-latest
     permissions:
@@ -96,6 +122,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Set image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/g5bus-backend" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -110,38 +143,46 @@ jobs:
           context: Project_CNPM_NEW/backend
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/g5bus-backend:${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/g5bus-backend:latest
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+            ${{ steps.image.outputs.name }}:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
 
-      - name: Publish frontend image
-        uses: docker/build-push-action@v6
-        with:
-          context: Project_CNPM_NEW
-          file: Project_CNPM_NEW/Dockerfile
-          push: true
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/g5bus-frontend:${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/g5bus-frontend:latest
-
-  # 5. Deploy frontend lên Vercel khi đã bật biến repository ENABLE_VERCEL_DEPLOY
+  # 5. Deploy backend trước frontend trên Vercel
   deploy-vercel:
-    name: Deploy frontend to Vercel
+    name: Deploy backend and frontend to Vercel
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_VERCEL_DEPLOY == 'true'
-    needs: [frontend-build-test, docker-build]
+    needs: publish
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: ${{ steps.deploy.outputs.preview-url }}
+      url: ${{ steps.deploy-frontend.outputs.preview-url }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Deploy backend
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_BACKEND_PROJECT_ID }}
+          vercel-version: 67.0.0
+          working-directory: .
+          vercel-args: --prod
+
       - name: Deploy frontend
-        id: deploy
+        id: deploy-frontend
         uses: amondnet/vercel-action@v25
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
           vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
           vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
-          working-directory: Project_CNPM_NEW/my-app
+          vercel-version: 67.0.0
+          working-directory: .
           vercel-args: --prod
