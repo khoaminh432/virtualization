@@ -4,7 +4,9 @@
 
 Frontend và backend là **hai Vercel project riêng**. Đặt Root Directory lần lượt là `Project_CNPM_NEW/my-app` (frontend) và `Project_CNPM_NEW/backend` (backend).
 
-1. Ở Vercel project **frontend**, đặt biến môi trường `REACT_APP_API_URL=https://virtualization-4xwk.vercel.app/api` cho Production (và Preview nếu cần). Giá trị mặc định trong frontend cũng trỏ tới URL này; biến môi trường dùng để đổi backend khi cần. CRA đóng gói biến này lúc build.
+Nếu gặp lỗi `MISSING_SERVICE_CONFIG` cho container `app`, kiểm tra **Settings → General → Root Directory** của frontend là `Project_CNPM_NEW/my-app`, chọn framework **Create React App**, rồi deploy commit có cấu hình frontend mới. Không dùng cấu hình container hoặc Root Directory `Project_CNPM_NEW` cho project frontend riêng.
+
+1. Ở Vercel project **frontend**, đặt biến môi trường `REACT_APP_API_URL=https://virtualization-4xwk.vercel.app/api` cho Production (và Preview nếu cần). CRA đóng gói biến này lúc build. Nếu không đặt, frontend dùng `/api` cùng origin, nhưng project frontend riêng không proxy tới backend.
 2. Ở Vercel project **backend**, đặt các biến môi trường sau. Với Aiven, lấy
    host, port, user, password và database từ thông tin kết nối của service:
 

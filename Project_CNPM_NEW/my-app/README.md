@@ -75,7 +75,7 @@ Frontend API requests use `REACT_APP_API_URL`, configured centrally in `src/api/
 
 - For local development, create `.env.development.local` in this directory and set `REACT_APP_API_URL=http://localhost:5000/api`.
 - On Vercel, add `REACT_APP_API_URL=https://virtualization-4xwk.vercel.app/api` in the frontend project's Environment Variables, then redeploy.
-- If the variable is not set, the app uses `https://virtualization-4xwk.vercel.app/api`.
+- If the variable is not set, the app uses `/api` on the same origin. A separate Vercel frontend project does not proxy this path to the backend.
 
 Create React App reads environment variables at build time, so restart the local development server or rebuild and redeploy after changing the value.
 
