@@ -14,7 +14,7 @@ import aboutIcon from './icon/about.png';
 import onlineIcon from './icon/online.png';
 import vitriIcon from './icon/vitri.png';
 import stopIcon from './icon/stop.png';
-import { apiUrl } from './api/apiConfig';
+import { apiFetch, apiUrl } from './api/apiConfig';
 
 const HomePH = () => {
   const [activeTab, setActiveTab] = useState('trang-chu');
@@ -43,12 +43,12 @@ const HomePH = () => {
     const userStr = localStorage.getItem('user');
     if (userStr) {
         const user = JSON.parse(userStr);
-        fetch(apiUrl(`profile?id=${user.linked_id}`))
+        apiFetch(apiUrl(`profile?id=${user.linked_id}`))
           .then(res => res.json())
           .then(data => {
             if (data && data.parent_id) {
                 setUserInfo(data);
-                fetch(apiUrl(`home-summary?parentId=${data.parent_id}`))
+                apiFetch(apiUrl(`home-summary?parentId=${data.parent_id}`))
                     .then(r => r.json())
                     .then(d => {
                         if(d && d.route_id) setHomeData(d);

@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const pool = require('../db');
 const app = require('../server');
+const { mockAdminSession } = require('../testSupport/auth-test-helper');
 
 test('stop and student APIs protect shared stop relationships', async t => {
-  const originalQuery = pool.query;
+  const restoreAuthSession = mockAdminSession(pool);
   const originalConnection = pool.getConnection;
   const originalError = console.error;
   console.error = () => {};
@@ -13,7 +14,7 @@ test('stop and student APIs protect shared stop relationships', async t => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const request = async (path, method, body) => {
-    const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' },
+    const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', Cookie: 'g5bus_session=test-session' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json() };
   };
@@ -67,8 +68,30 @@ test('stop and student APIs protect shared stop relationships', async t => {
       assert.equal((await request('/students', 'POST', student)).status, 400);
       assert.equal(rolledBack, true);
     });
+    await t.test('generates a student ID when the client omits it', async () => {
+      let inserted;
+      pool.getConnection = async () => ({
+        beginTransaction: async () => {},
+        query: async (sql, values) => {
+          if (sql.startsWith('SELECT route_id')) return [[]];
+          if (sql.includes('INSERT INTO student')) {
+            inserted = values;
+            return [{ affectedRows: 1 }];
+          }
+          if (sql.startsWith('SELECT * FROM student')) return [[{ student_id: inserted[0] }]];
+          return [[]];
+        },
+        commit: async () => {}, rollback: async () => {}, release: () => {},
+      });
+      const result = await request('/students', 'POST', {
+        name: 'Bé Bình', class_name: '1A', school_name: 'School A',
+      });
+      assert.equal(result.status, 201);
+      assert.match(result.body.data.student_id, /^HS[0-9A-F]{12}$/);
+      assert.equal(inserted[0], result.body.data.student_id);
+    });
   } finally {
-    pool.query = originalQuery;
+    restoreAuthSession();
     pool.getConnection = originalConnection;
     console.error = originalError;
     await new Promise(resolve => server.close(resolve));

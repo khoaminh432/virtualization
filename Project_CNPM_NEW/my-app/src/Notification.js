@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiUrl } from './api/apiConfig';
+import { apiFetch, apiUrl } from './api/apiConfig';
 
 const Notification = () => {
   const [notifications, setNotifications] = useState([]);
@@ -10,7 +10,7 @@ const Notification = () => {
   }, []);
 
   const fetchNotifications = () => {
-    fetch(apiUrl('notifications'))
+    apiFetch(apiUrl('notifications'))
       .then(res => res.json())
       .then(data => {
         const formattedData = data.map(item => ({
@@ -33,7 +33,7 @@ const Notification = () => {
       notif.id === id ? { ...notif, read: true } : notif
     ));
 
-    fetch(apiUrl(`notifications/${id}`), {
+    apiFetch(apiUrl(`notifications/${id}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'read' })
@@ -43,14 +43,14 @@ const Notification = () => {
   // ĐÁNH DẤU TẤT CẢ
   const markAllAsRead = () => {
     setNotifications(notifications.map(notif => ({ ...notif, read: true })));
-    fetch(apiUrl('notifications-mark-all'), { method: 'PUT' });
+    apiFetch(apiUrl('notifications-mark-all'), { method: 'PUT' });
   };
 
   // XÓA THÔNG BÁO
   const deleteNotification = (id) => {
     if(window.confirm("Bạn muốn xóa thông báo này?")) {
         setNotifications(notifications.filter(notif => notif.id !== id));
-        fetch(apiUrl(`notifications/${id}`), { method: 'DELETE' });
+        apiFetch(apiUrl(`notifications/${id}`), { method: 'DELETE' });
     }
   };
 

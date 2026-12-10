@@ -7,7 +7,7 @@ import DriverFormPopup from "./components/DriverFormPopup";
 import DriverViewPopup from "./components/DriverViewPopup";
 import DriverEditPopup from "./components/DriverEditPopup";
 import ScheduleCalendarPopup from "./components/ScheduleCalendarPopup";
-import { apiUrl } from "../api/apiConfig";
+import { apiFetch, apiUrl } from "../api/apiConfig";
 // ===========================================
 
 export default function QuanLyTaiXe() {
@@ -28,7 +28,7 @@ export default function QuanLyTaiXe() {
   
   useEffect(() => {
     setIsLoading(true);
-    fetch(apiUrl("drivers"))
+    apiFetch(apiUrl("drivers"))
       .then(res => {
         if (!res.ok) throw new Error('Không thể tải dữ liệu');
         return res.json();

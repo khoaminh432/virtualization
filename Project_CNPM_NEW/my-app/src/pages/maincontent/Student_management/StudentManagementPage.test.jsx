@@ -45,8 +45,8 @@ beforeEach(() => {
   });
   studentAPI.getStops.mockReset().mockResolvedValue({
     data: { success: true, data: [
-      { stop_id: 'STOP1', stop_name: 'Cổng trường', address: 'Đường A', route_name: 'Tuyến 1' },
-      { stop_id: 'STOP2', stop_name: 'Cổng trường', address: 'Đường B', route_name: 'Tuyến 2' },
+      { stop_id: 'STOP1', stop_name: 'Cổng trường', address: 'Đường A', route_ids: 'TD1', route_name: 'Tuyến 1' },
+      { stop_id: 'STOP2', stop_name: 'Cổng trường', address: 'Đường B', route_ids: 'TD1', route_name: 'Tuyến 1' },
     ] },
   });
 });
@@ -61,18 +61,21 @@ test('creates a student with supported fields and reloads the list', async () =>
   await screen.findByText('Nguyễn Văn An');
   fireEvent.click(screen.getByRole('button', { name: /Thêm Học Sinh/i }));
   await screen.findByRole('option', { name: 'Phụ huynh An (PH001)' });
-  fireEvent.change(screen.getByLabelText('Mã học sinh *'), { target: { value: ' HS003 ' } });
+  expect(screen.queryByLabelText(/Mã học sinh/)).not.toBeInTheDocument();
+  expect(screen.getByText('Hệ thống tự tạo sau khi lưu')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Họ và tên *'), { target: { value: 'Học sinh mới' } });
   fireEvent.change(screen.getByLabelText('Lớp *'), { target: { value: '1A' } });
   fireEvent.change(screen.getByLabelText('Trường *'), { target: { value: 'Trường A' } });
   fireEvent.change(screen.getByLabelText('Phụ huynh'), { target: { value: 'PH001' } });
-  fireEvent.change(screen.getByLabelText('Tuyến xe'), { target: { value: 'TD1' } });
   fireEvent.change(screen.getByLabelText('Điểm đón'), { target: { value: 'STOP1' } });
+  expect(screen.getByLabelText('Tuyến xe')).toBeEnabled();
+  expect(screen.getByRole('option', { name: 'Tuyến 1 (TD1)' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Tuyến xe'), { target: { value: 'TD1' } });
   fireEvent.change(screen.getByLabelText('Điểm trả'), { target: { value: 'STOP2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Thêm học sinh' }));
   expect(await screen.findByText('Học sinh mới')).toBeInTheDocument();
   expect(studentAPI.createStudent).toHaveBeenCalledWith({
-    student_id: 'HS003', name: 'Học sinh mới', class_name: '1A', school_name: 'Trường A',
+    name: 'Học sinh mới', class_name: '1A', school_name: 'Trường A',
     gender: null, parent_id: 'PH001', route_id: 'TD1', stop_id: 'STOP1', dropoff_stop_id: 'STOP2',
   });
 });
@@ -87,7 +90,7 @@ test('updates the student while retaining linked IDs and reloads the list', asyn
   fireEvent.click(within((await screen.findByText('Nguyễn Văn An')).closest('article')).getByText('Xem chi tiết'));
   fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa' }));
   await screen.findByRole('option', { name: 'Phụ huynh An (PH001)' });
-  expect(screen.getByLabelText('Mã học sinh *')).toBeDisabled();
+  expect(screen.getByLabelText('Mã học sinh')).toBeDisabled();
   expect(screen.getByLabelText('Phụ huynh')).toHaveValue('PH001');
   expect(screen.getByLabelText('Điểm đón')).toHaveValue('STOP1');
   expect(screen.getByLabelText('Điểm trả')).toHaveValue('STOP2');
@@ -107,7 +110,6 @@ test('adding from a detail view creates a new student instead of updating the se
   fireEvent.click(within((await screen.findByText('Nguyễn Văn An')).closest('article')).getByText('Xem chi tiết'));
   fireEvent.click(screen.getByRole('button', { name: /Thêm Học Sinh/i }));
   await screen.findByRole('option', { name: 'Phụ huynh An (PH001)' });
-  fireEvent.change(screen.getByLabelText('Mã học sinh *'), { target: { value: 'HS003' } });
   fireEvent.change(screen.getByLabelText('Họ và tên *'), { target: { value: 'Tên mới' } });
   fireEvent.change(screen.getByLabelText('Lớp *'), { target: { value: '1A' } });
   fireEvent.change(screen.getByLabelText('Trường *'), { target: { value: 'Trường A' } });
@@ -125,7 +127,6 @@ test('keeps form data and shows API errors when saving fails', async () => {
   await screen.findByText('Nguyễn Văn An');
   fireEvent.click(screen.getByRole('button', { name: /Thêm Học Sinh/i }));
   await screen.findByRole('option', { name: 'Phụ huynh An (PH001)' });
-  fireEvent.change(screen.getByLabelText('Mã học sinh *'), { target: { value: 'HS001' } });
   fireEvent.change(screen.getByLabelText('Họ và tên *'), { target: { value: 'Tên' } });
   fireEvent.change(screen.getByLabelText('Lớp *'), { target: { value: '1A' } });
   fireEvent.change(screen.getByLabelText('Trường *'), { target: { value: 'Trường A' } });
@@ -168,7 +169,7 @@ test('blocks saving and allows retry when lookup lists fail to load', async () =
   expect(screen.getByLabelText('Họ và tên *')).toHaveValue('Tên mới');
   expect(screen.getByRole('button', { name: 'Thêm học sinh' })).toBeEnabled();
   expect(screen.getAllByRole('option', { name: 'Cổng trường - STOP1 - Tuyến 1 - Đường A' })).toHaveLength(2);
-  expect(screen.getAllByRole('option', { name: 'Cổng trường - STOP2 - Tuyến 2 - Đường B' })).toHaveLength(2);
+  expect(screen.getAllByRole('option', { name: 'Cổng trường - STOP2 - Tuyến 1 - Đường B' })).toHaveLength(2);
   log.mockRestore();
 });
 

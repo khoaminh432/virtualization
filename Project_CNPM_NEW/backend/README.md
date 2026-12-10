@@ -93,3 +93,25 @@ OSRM. Điểm chưa lưu tọa độ phải được xác nhận từ gợi ý O
 đưa vào đường đi; các lựa chọn gợi ý chỉ có hiệu lực trên màn hình hiện tại.
 Nếu thiếu điểm hoặc OSRM không phản hồi, trang sẽ cảnh báo rõ đường đi không đầy
 đủ hoặc chỉ là đường nối thẳng.
+
+# Tài khoản và phân quyền
+
+Đăng nhập tại `POST /api/signin` bằng `tai_khoan` và `matkhau`. Backend đặt
+cookie phiên HttpOnly; `GET /api/me` khôi phục phiên và `POST /api/signout`
+kết thúc phiên. API trả về Bearer token để frontend lưu và đính kèm trong mọi
+request (hỗ trợ frontend/backend khác domain); token chỉ được lưu dạng băm
+trong `auth_sessions` và hết hạn sau 12 giờ. Khi khởi động, backend tự tạo
+bảng phiên cho database hiện có. Mật khẩu tài khoản mới được băm bằng bcrypt;
+mật khẩu cũ dạng văn bản được băm lại sau lần đăng nhập thành công đầu tiên.
+
+Chỉ `admin` được truy cập toàn bộ màn hình quản trị và các API quản lý dữ liệu,
+bao gồm `GET/POST /api/users` để xem và thêm tài khoản. Tạo tài khoản cần
+`username`, `password`, `role` (`admin`, `driver` hoặc `parent`) và `linked_id`
+cho hồ sơ tài xế/phụ huynh. Mật khẩu mới cần ít nhất 8 ký tự. Tên đăng nhập
+không được trùng; danh sách tài khoản không trả về mật khẩu.
+
+Tài xế chỉ xem lịch và tuyến được gán cho hồ sơ của mình qua
+`GET /api/drivers/dashboard`, cùng dữ liệu điểm dừng/vị trí thuộc tuyến đó.
+Phụ huynh chỉ xem dashboard, điểm dừng và vị trí tuyến có học sinh liên kết
+với tài khoản. Các API nghiệp vụ khác yêu cầu quyền admin. `/health` và
+`/api/health` vẫn công khai để health check.

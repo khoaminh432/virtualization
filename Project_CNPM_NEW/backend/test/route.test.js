@@ -3,16 +3,17 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const pool = require('../db');
 const app = require('../server');
+const { mockAdminSession } = require('../testSupport/auth-test-helper');
 
 test('route API uses real records and protects related data', async t => {
-  const originalQuery = pool.query;
+  const restoreAuthSession = mockAdminSession(pool);
   const originalGetConnection = pool.getConnection;
   const originalError = console.error;
   const server = http.createServer(app);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}/api/routes`;
   const request = async (path = '', method = 'GET', body) => {
-    const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' },
+    const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', Cookie: 'g5bus_session=test-session' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json() };
   };
@@ -207,7 +208,7 @@ test('route API uses real records and protects related data', async t => {
       assert.equal(deleted, false);
     });
   } finally {
-    pool.query = originalQuery;
+    restoreAuthSession();
     pool.getConnection = originalGetConnection;
     console.error = originalError;
     await new Promise(resolve => server.close(resolve));

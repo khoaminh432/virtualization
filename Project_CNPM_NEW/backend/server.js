@@ -14,6 +14,7 @@ const routeRoutes = require('./route/route.js');
 const stopRoutes = require('./route/stops.js');
 const notificationRoutes = require('./route/notification.js');
 const { initializeDatabase } = require('./db/initialize');
+const { authenticate, authorizeApiAccess } = require('./auth');
 const app = express();
 const PORT = process.env.PORT||5000; 
 const corsOrigins = [
@@ -36,6 +37,10 @@ app.use(express.json());
 
 // 2. Chỉ dẫn cho server: 
 app.use('/api', signinRoute);
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+app.use('/api', authenticate, authorizeApiAccess);
 // http://localhost:5000/api/vehicle/routes
 // http://localhost:5000/api/vehicle/route/TD1
 // http://localhost:5000/api/thongke
@@ -53,10 +58,6 @@ app.use('/api/students', studentRoutes);
 app.use('/api/parents', parentRoutes);
 
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok' });
-});
-
-app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 

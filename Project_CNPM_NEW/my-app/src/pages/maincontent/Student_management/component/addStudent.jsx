@@ -3,6 +3,18 @@ import studentAPI from '../../../../api/studentAPI';
 import routeAPI from '../../../../api/routeAPI';
 import './addStudent.css';
 
+function routeIdsForStop(stop) {
+  if (!stop) return [];
+  if (stop.route_ids != null && stop.route_ids !== '') {
+    return String(stop.route_ids).split(',').filter(Boolean);
+  }
+  return stop.route_id == null ? [] : [String(stop.route_id)];
+}
+
+function stopBelongsToRoute(stop, routeId) {
+  return !routeId || routeIdsForStop(stop).includes(String(routeId));
+}
+
 function AddStudent({ student, onSave, onClose }) {
   const [form, setForm] = useState({
     student_id: student?.student_id ?? '',
@@ -21,6 +33,21 @@ function AddStudent({ student, onSave, onClose }) {
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState('');
   const [retry, setRetry] = useState(0);
+  const pickupStop = options.stops.find(stop => String(stop.stop_id) === String(form.stop_id));
+  const dropoffStop = options.stops.find(stop => String(stop.stop_id) === String(form.dropoff_stop_id));
+  const selectedStopRouteIds = [
+    pickupStop ? routeIdsForStop(pickupStop) : null,
+    dropoffStop ? routeIdsForStop(dropoffStop) : null,
+  ].filter(Boolean);
+  const availableRouteIds = selectedStopRouteIds.length
+    ? selectedStopRouteIds.reduce((common, ids) => common.filter(id => ids.includes(id)))
+    : [];
+  const availableRoutes = options.routes.filter(route =>
+    availableRouteIds.includes(String(route.route_id))
+  );
+  const compatibleDropoffStops = form.route_id
+    ? options.stops.filter(stop => stopBelongsToRoute(stop, form.route_id))
+    : options.stops;
 
   useEffect(() => {
     let active = true;
@@ -51,7 +78,30 @@ function AddStudent({ student, onSave, onClose }) {
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-    setForm(previous => ({ ...previous, [name]: value }));
+    setForm(previous => {
+      if (name === 'route_id') {
+        const nextStop = options.stops.find(stop => String(stop.stop_id) === String(previous.dropoff_stop_id));
+        return {
+          ...previous,
+          route_id: value,
+          dropoff_stop_id: nextStop && !stopBelongsToRoute(nextStop, value) ? '' : previous.dropoff_stop_id,
+        };
+      }
+      if (name === 'stop_id' || name === 'dropoff_stop_id') {
+        const nextForm = { ...previous, [name]: value };
+        const nextPickup = options.stops.find(stop => String(stop.stop_id) === String(nextForm.stop_id));
+        const nextDropoff = options.stops.find(stop => String(stop.stop_id) === String(nextForm.dropoff_stop_id));
+        const pickupRoutes = nextPickup ? routeIdsForStop(nextPickup) : null;
+        const dropoffRoutes = nextDropoff ? routeIdsForStop(nextDropoff) : null;
+        const routeIsCompatible = previous.route_id && (!pickupRoutes || pickupRoutes.includes(String(previous.route_id))) &&
+          (!dropoffRoutes || dropoffRoutes.includes(String(previous.route_id)));
+        return {
+          ...nextForm,
+          route_id: routeIsCompatible ? previous.route_id : '',
+        };
+      }
+      return { ...previous, [name]: value };
+    });
   };
 
   const handleSave = async (event) => {
@@ -60,13 +110,14 @@ function AddStudent({ student, onSave, onClose }) {
     const data = Object.fromEntries(
       Object.entries(form).map(([key, value]) => [key, String(value).trim()])
     );
-    if (!data.student_id || !data.name || !data.class_name || !data.school_name) {
-      setError('Vui lòng nhập mã học sinh, họ tên, lớp và trường.');
+    if (!data.name || !data.class_name || !data.school_name) {
+      setError('Vui lòng nhập họ tên, lớp và trường.');
       return;
     }
     setError('');
     setSaving(true);
     try {
+      if (!student) delete data.student_id;
       await onSave({
         ...data,
         parent_id: data.parent_id || null,
@@ -93,20 +144,17 @@ function AddStudent({ student, onSave, onClose }) {
           <div className="form-section">
             <h3>Thông tin học sinh</h3>
             <div className="form-grid">
-              <div className="form-group">
-                <label htmlFor="student-route">Tuyến xe</label>
-                <select id="student-route" name="route_id" value={form.route_id} onChange={handleChange} disabled={saving || optionsLoading || Boolean(optionsError)}>
-                  <option value="">Chưa chọn tuyến</option>
-                  {form.route_id && !options.routes.some(route => String(route.route_id) === String(form.route_id)) &&
-                    <option value={form.route_id}>Không tìm thấy tuyến ({form.route_id})</option>}
-                  {options.routes.map(route => <option key={route.route_id} value={route.route_id}>{route.route_name || route.route_id}</option>)}
-                </select>
-                <small>Điểm đón và điểm trả phải thuộc tuyến đã chọn.</small>
-              </div>
-              <div className="form-group">
-                <label htmlFor="student-id">Mã học sinh *</label>
-                <input id="student-id" name="student_id" value={form.student_id} onChange={handleChange} maxLength={20} disabled={Boolean(student) || saving} required />
-              </div>
+              {student ? (
+                <div className="form-group">
+                  <label htmlFor="student-id">Mã học sinh</label>
+                  <input id="student-id" name="student_id" value={form.student_id} disabled readOnly />
+                </div>
+              ) : (
+                <div className="form-group auto-id-group">
+                  <span className="auto-id-label">Mã học sinh</span>
+                  <div className="auto-id-value">Hệ thống tự tạo sau khi lưu</div>
+                </div>
+              )}
               <div className="form-group">
                 <label htmlFor="student-name">Họ và tên *</label>
                 <input id="student-name" name="name" value={form.name} onChange={handleChange} maxLength={100} disabled={saving} required />
@@ -167,16 +215,42 @@ function AddStudent({ student, onSave, onClose }) {
               </div>
               <div className="form-group">
                 <label htmlFor="student-dropoff">Điểm trả</label>
-                <select id="student-dropoff" name="dropoff_stop_id" value={form.dropoff_stop_id} onChange={handleChange} disabled={saving || optionsLoading || Boolean(optionsError)}>
+                <select id="student-dropoff" name="dropoff_stop_id" value={form.dropoff_stop_id} onChange={handleChange}
+                  disabled={saving || optionsLoading || Boolean(optionsError)}>
                   <option value="">Chưa chọn điểm trả</option>
                   {form.dropoff_stop_id && !options.stops.some(stop => String(stop.stop_id) === String(form.dropoff_stop_id)) &&
                     <option value={form.dropoff_stop_id}>Không tìm thấy điểm dừng ({form.dropoff_stop_id})</option>}
-                  {options.stops.map(stop => (
+                  {form.dropoff_stop_id && options.stops.some(stop => String(stop.stop_id) === String(form.dropoff_stop_id)) &&
+                    !compatibleDropoffStops.some(stop => String(stop.stop_id) === String(form.dropoff_stop_id)) &&
+                    <option value={form.dropoff_stop_id}>{dropoffStop?.stop_name || form.dropoff_stop_id} (không thuộc tuyến)</option>}
+                  {compatibleDropoffStops.map(stop => (
                     <option key={stop.stop_id} value={stop.stop_id}>
                       {[stop.stop_name || 'Chưa có tên', stop.stop_id, stop.route_name || stop.route_id, stop.address].filter(Boolean).join(' - ')}
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="form-group route-choice-group">
+                <label htmlFor="student-route">Tuyến xe</label>
+                <select id="student-route" name="route_id" value={form.route_id} onChange={handleChange}
+                  disabled={saving || optionsLoading || Boolean(optionsError) || !pickupStop}
+                  aria-describedby="student-route-hint">
+                  <option value="">{pickupStop ? 'Chọn tuyến đi qua điểm đón' : 'Chọn điểm đón để xem tuyến'}</option>
+                  {form.route_id && !availableRoutes.some(route => String(route.route_id) === String(form.route_id)) &&
+                    <option value={form.route_id}>Không tìm thấy tuyến ({form.route_id})</option>}
+                  {availableRoutes.map(route => (
+                    <option key={route.route_id} value={route.route_id}>
+                      {route.route_name || route.route_id} ({route.route_id})
+                    </option>
+                  ))}
+                </select>
+                <small id="student-route-hint">
+                  {!pickupStop
+                    ? 'Các tuyến sẽ xuất hiện sau khi chọn điểm đón.'
+                    : availableRoutes.length
+                      ? `${availableRoutes.length} tuyến đi qua điểm dừng đã chọn.`
+                      : 'Điểm dừng này chưa được gán cho tuyến nào.'}
+                </small>
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiUrl } from './api/apiConfig';
+import { apiFetch, apiUrl } from './api/apiConfig';
 
 const Profile = ({ userInfo, setUserInfo, isEditing, setIsEditing }) => {
   const [students, setStudents] = useState([]);
@@ -9,7 +9,7 @@ const Profile = ({ userInfo, setUserInfo, isEditing, setIsEditing }) => {
  // eslint-disable-next-line react-hooks/exhaustive-deps
 useEffect(() => {
   if (userInfo && userInfo.parent_id) {
-      fetch(apiUrl('students'))
+      apiFetch(apiUrl('students'))
       .then(res => res.json())
       .then(data => {
           const myStudents = data.filter(s => s.parent_id === userInfo.parent_id);
@@ -21,7 +21,7 @@ useEffect(() => {
 
   // XỬ LÝ LƯU PROFILE (UPDATE)
   function handleSaveProfile() {
-    fetch(apiUrl('profile'), {
+    apiFetch(apiUrl('profile'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(userInfo)
@@ -41,7 +41,7 @@ useEffect(() => {
   // XỬ LÝ THÊM HỌC SINH
   const handleAddStudent = () => {
     if (newStudent.name && newStudent.class) {
-      fetch(apiUrl('students'), {
+      apiFetch(apiUrl('students'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -72,7 +72,7 @@ useEffect(() => {
   // XỬ LÝ XÓA HỌC SINH
   const handleDeleteStudent = (id) => {
     if(window.confirm("Bạn muốn xóa học sinh này?")) {
-        fetch(apiUrl(`students/${id}`), {
+        apiFetch(apiUrl(`students/${id}`), {
             method: 'DELETE'
         })
         .then(() => {

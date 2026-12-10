@@ -122,6 +122,46 @@
   letter-spacing: 0.5px;
 }
 
+.auto-id-group {
+  justify-content: flex-end;
+}
+
+.auto-id-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
+
+.auto-id-value {
+  padding: 12px 14px;
+  color: #64748b;
+  background: #f1f5f9;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.form-group small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.route-choice-group {
+  padding: 12px;
+  background: #f8faff;
+  border: 1px solid #dbe5ff;
+  border-radius: 10px;
+}
+
+.form-group select:disabled {
+  color: #94a3b8;
+  background: #f1f5f9;
+  cursor: not-allowed;
+}
+
 .form-group input,
 .form-group select {
   padding: 12px 14px;

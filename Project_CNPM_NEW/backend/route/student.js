@@ -1,5 +1,6 @@
 // route/student.js
 const express = require('express');
+const { randomBytes } = require('node:crypto');
 const router = express.Router();
 const pool = require('../db.js');
 
@@ -46,6 +47,7 @@ router.get('/options/stops', async (req, res) => {
   try {
     const [rows] = await pool.query(`
       SELECT bs.stop_id, bs.stop_name, bs.address, bs.latitude, bs.longitude,
+        GROUP_CONCAT(DISTINCT r.route_id ORDER BY r.route_id SEPARATOR ',') AS route_ids,
         GROUP_CONCAT(r.route_name ORDER BY r.route_name SEPARATOR ', ') AS route_name
       FROM bus_stop bs
       LEFT JOIN route_stop rs ON rs.stop_id = bs.stop_id
@@ -154,12 +156,15 @@ function validRouteId(routeId) {
     (typeof routeId === 'string' && routeId.trim().length > 0 && routeId.length <= 20);
 }
 
+function generateStudentId() {
+  return `HS${randomBytes(6).toString('hex').toUpperCase()}`;
+}
+
 // Tạo học sinh mới
 router.post('/', async (req, res) => {
   let connection;
   try {
     const {
-      student_id,
       parent_id,
       stop_id,
       dropoff_stop_id,
@@ -171,10 +176,10 @@ router.post('/', async (req, res) => {
     } = req.body;
     
     // Kiểm tra dữ liệu bắt buộc
-    if (!student_id || !name || !school_name || !class_name) {
+    if (!name || !school_name || !class_name) {
       return res.status(400).json({
         success: false,
-        message: 'Thiếu thông tin bắt buộc: student_id, name, school_name, class_name'
+        message: 'Thiếu thông tin bắt buộc: name, school_name, class_name'
       });
     }
     if (!validRouteId(route_id)) return res.status(400).json({ success: false, message: 'Mã tuyến không hợp lệ' });
@@ -182,24 +187,12 @@ router.post('/', async (req, res) => {
     // Kiểm tra học sinh đã tồn tại chưa
     connection = await pool.getConnection();
     await connection.beginTransaction();
+    const studentId = generateStudentId();
     const routeError = await validateStudentRoute(connection, route_id, [stop_id, dropoff_stop_id]);
     if (routeError) {
       await connection.rollback();
       return res.status(400).json({ success: false, message: routeError });
     }
-    const [existing] = await connection.query(
-      'SELECT * FROM student WHERE student_id = ?',
-      [student_id]
-    );
-    
-    if (existing.length > 0) {
-      await connection.rollback();
-      return res.status(400).json({
-        success: false,
-        message: 'Mã học sinh đã tồn tại'
-      });
-    }
-    
     // Tạo học sinh mới
     const query = `
       INSERT INTO student 
@@ -208,7 +201,7 @@ router.post('/', async (req, res) => {
     `;
     
     await connection.query(query, [
-      student_id,
+      studentId,
       parent_id || null,
       stop_id || null,
       dropoff_stop_id || null,
@@ -222,7 +215,7 @@ router.post('/', async (req, res) => {
     // Lấy thông tin học sinh vừa tạo
     const [newStudent] = await connection.query(
       'SELECT * FROM student WHERE student_id = ?',
-      [student_id]
+      [studentId]
     );
     
     await connection.commit();

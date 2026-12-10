@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import "./ThongBao.css";
-import { apiUrl } from "../api/apiConfig";
+import { apiFetch, apiUrl } from "../api/apiConfig";
 
 const NOTIFICATION_API_URL = apiUrl("notifications");
 
@@ -40,7 +40,7 @@ export default function ThongBao() {
             const params = new URLSearchParams();
             if (activeTab !== 'all') params.append('type', activeTab);
             if (filterStatus) params.append('status', filterStatus);
-            const res = await fetch(`${NOTIFICATION_API_URL}?${params.toString()}`);
+            const res = await apiFetch(`${NOTIFICATION_API_URL}?${params.toString()}`);
             setNotifications(await res.json());
         } catch (e) { console.error(e); }
     }, [activeTab, filterStatus]);
@@ -55,7 +55,7 @@ export default function ThongBao() {
 
     useEffect(() => {
         if ((newNotice.recipient === 'driver' || newNotice.recipient === 'parent') && showPopup) {
-            fetch(`${NOTIFICATION_API_URL}/users/${newNotice.recipient}`)
+            apiFetch(`${NOTIFICATION_API_URL}/users/${newNotice.recipient}`)
                 .then(res => res.json())
                 .then(data => {
                     setUsersList(data);
@@ -115,7 +115,7 @@ export default function ThongBao() {
 
         try {
             const payload = { ...newNotice, specificIds: selectAll ? [] : newNotice.specificIds };
-            const res = await fetch(NOTIFICATION_API_URL, {
+            const res = await apiFetch(NOTIFICATION_API_URL, {
                 method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
             });
             if (!res.ok) throw new Error("Lỗi gửi thông báo");
@@ -133,7 +133,7 @@ export default function ThongBao() {
     const handleViewNotice = async (notice) => {
         setViewingNotice(notice);
         if (notice.status === 'unread') {
-            await fetch(`${NOTIFICATION_API_URL}/${notice.id}/read`, { method: 'PATCH' });
+            await apiFetch(`${NOTIFICATION_API_URL}/${notice.id}/read`, { method: 'PATCH' });
             setNotifications(curr => curr.map(n => n.id === notice.id ? { ...n, status: 'read' } : n));
         }
     };

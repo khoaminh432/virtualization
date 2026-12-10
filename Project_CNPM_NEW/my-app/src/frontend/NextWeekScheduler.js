@@ -7,7 +7,7 @@ import { generateWeekDays } from "./scheduler/SchedulerUtils";
 import SchedulerTabFastMatch from "./scheduler/SchedulerTabFastMatch";
 import SchedulerTabDetailed from "./scheduler/SchedulerTabDetailed";
 import SchedulerTabSummary from "./scheduler/SchedulerTabSummary";
-import { apiUrl } from "../api/apiConfig";
+import { apiFetch, apiUrl } from "../api/apiConfig";
 
 
 export default function NextWeekScheduler({ isOpen, onClose, drivers = [] }) {
@@ -65,7 +65,7 @@ export default function NextWeekScheduler({ isOpen, onClose, drivers = [] }) {
             const endDate = daysOfWeek[6].dateISO; 
 
             const secureFetch = (url) => {
-                return fetch(url).then(res => {
+                return apiFetch(url).then(res => {
                     if (!res.ok) {
                         throw new Error(`Server error: ${res.status}`);
                     }
@@ -165,7 +165,7 @@ export default function NextWeekScheduler({ isOpen, onClose, drivers = [] }) {
         setFastAssignSummary(null); 
 
         try {
-            const response = await fetch(apiUrl("schedules/generate-fast-match"), {
+            const response = await apiFetch(apiUrl("schedules/generate-fast-match"), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -233,7 +233,7 @@ export default function NextWeekScheduler({ isOpen, onClose, drivers = [] }) {
                 }
             }
 
-            const response = await fetch(apiUrl("schedules"), {
+            const response = await apiFetch(apiUrl("schedules"), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

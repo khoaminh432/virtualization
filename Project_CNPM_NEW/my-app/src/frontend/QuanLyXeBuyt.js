@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react"; 
 import "./QuanLyXeBuyt.css";
 import BusFormPopup from "./components/BusFormPopup";
-import { apiUrl } from "../api/apiConfig";
+import { apiFetch, apiUrl } from "../api/apiConfig";
 
 
 const API_URL = apiUrl("buses");
@@ -30,7 +30,7 @@ function QuanLyXeBuyt() {
     
     try {
       setErrorMessage(""); 
-      const response = await fetch(`${API_URL}?${params.toString()}`);
+      const response = await apiFetch(`${API_URL}?${params.toString()}`);
       if (!response.ok) {
         throw new Error("Lỗi khi tải dữ liệu");
       }
@@ -49,7 +49,7 @@ function QuanLyXeBuyt() {
   useEffect(() => {
     const fetchAllRoutes = async () => {
       try {
-        const response = await fetch(ROUTES_API_URL);
+        const response = await apiFetch(ROUTES_API_URL);
         if (!response.ok) throw new Error("Không thể tải danh sách tuyến");
         const data = await response.json();
         setAllRoutes(data); 
@@ -109,7 +109,7 @@ function QuanLyXeBuyt() {
     const method = (formType === "add") ? "POST" : "PUT";
 
     try {
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(dataToSubmit), 
@@ -133,7 +133,7 @@ function QuanLyXeBuyt() {
     if (window.confirm("Bạn có chắc chắn muốn xóa xe buýt này không?")) {
       try {
         setErrorMessage("");
-        const response = await fetch(`${API_URL}/${formData.id}`, {
+        const response = await apiFetch(`${API_URL}/${formData.id}`, {
           method: "DELETE",
         });
         

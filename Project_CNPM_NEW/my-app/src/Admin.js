@@ -14,6 +14,7 @@ import ThongBao from "./frontend/ThongBao";
 import Clock from "./components/Time";
 import DemoTk from "./demoTk";
 import { apiUrl } from "./api/apiConfig";
+import UserManagement from "./UserManagement";
 
 function Admin({ user, onLogout }) {
   const [showModal, setShowModal] = useState(false);
@@ -63,6 +64,7 @@ function Admin({ user, onLogout }) {
           <li onClick={() => setActivePage("QUẢN LÝ TRẠM XE BUÝT")}>Quản lý trạm xe buýt</li>
           <li onClick={() => setActivePage("QUẢN LÝ XE BUÝT")}>Quản lý xe buýt</li>
           <li onClick={() => setActivePage("QUẢN LÝ THÔNG BÁO")}>Quản lý thông báo</li>
+          <li onClick={() => setActivePage("QUẢN LÝ TÀI KHOẢN")}>Quản lý tài khoản</li>
         </ul>
         {/* Không còn nút logout ở sidebar */}
       </div>
@@ -202,6 +204,8 @@ function Admin({ user, onLogout }) {
 
           {/* === QUẢN LÝ THÔNG BÁO === */}
           {activePage === "QUẢN LÝ THÔNG BÁO" && <ThongBao />}
+
+          {activePage === "QUẢN LÝ TÀI KHOẢN" && <UserManagement />}
         </div>
       </div>
     </div>

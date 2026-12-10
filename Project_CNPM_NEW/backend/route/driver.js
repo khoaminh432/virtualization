@@ -4,6 +4,40 @@ const router = express.Router();
 // Đảm bảo đường dẫn này đúng
 const pool = require('../db.js'); 
 
+router.get('/dashboard', async (req, res) => {
+  try {
+    const [drivers] = await pool.query(
+      `SELECT driver_id, name, phone, license_class, status
+       FROM driver
+       WHERE driver_id = ? OR user_id = ?
+       ORDER BY (driver_id = ?) DESC
+       LIMIT 1`,
+      [req.user.linked_id || '', req.user.id, req.user.linked_id || '']
+    );
+    if (!drivers.length) {
+      return res.json({ driver: null, schedules: [] });
+    }
+
+    const driver = drivers[0];
+    const [schedules] = await pool.query(
+      `SELECT s.schedule_id, s.schedule_date, s.start_time, s.end_time,
+        r.route_id, r.route_name, r.start_point, r.end_point,
+        b.bus_id, b.license_plate
+       FROM bus_schedule s
+       LEFT JOIN route r ON r.route_id = s.route_id
+       LEFT JOIN bus b ON b.bus_id = s.bus_id
+       WHERE s.driver_id = ? AND s.schedule_date >= CURDATE()
+       ORDER BY s.schedule_date, s.start_time
+       LIMIT 10`,
+      [driver.driver_id]
+    );
+    res.json({ driver, schedules });
+  } catch (error) {
+    console.error('Không thể tải lịch làm việc của tài xế:', error);
+    res.status(500).json({ message: 'Không thể tải lịch làm việc' });
+  }
+});
+
 /* ==========================================================
  * GET /api/drivers (Giữ nguyên)
  * ========================================================== */

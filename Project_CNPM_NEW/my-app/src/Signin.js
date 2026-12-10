@@ -1,7 +1,7 @@
 // Signin.js
 import React, { useState } from "react";
 import "./App.css";
-import { apiUrl } from "./api/apiConfig";
+import { apiFetch, apiUrl } from "./api/apiConfig";
 
 export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }) {
   const [error, setError] = useState("");
@@ -17,7 +17,7 @@ export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }
     setIsLoading(true);
     // gửi POST request lên server
     try {
-      const res = await fetch(apiUrl("signin"), {
+      const res = await apiFetch(apiUrl("signin"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tai_khoan: tenTK, matkhau })
@@ -26,7 +26,7 @@ export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }
       // nhận lại response
       const data = await res.json();
       if (res.ok) {
-        onLogin(data.user); // chuyển sang Success
+        onLogin(data.user, data.token); // chuyển sang Success
       } else {
         setError(data.message || "Đăng nhập thất bại");
       }

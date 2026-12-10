@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const pool = require('../db');
 const app = require('../server');
+const { mockAdminSession } = require('../testSupport/auth-test-helper');
 
 test('parent CRUD API', async (t) => {
-  const originalQuery = pool.query;
+  const restoreAuthSession = mockAdminSession(pool);
   const originalGetConnection = pool.getConnection;
   const originalError = console.error;
   const server = http.createServer(app);
@@ -14,7 +15,7 @@ test('parent CRUD API', async (t) => {
   const request = async (path = '', method = 'GET', body) => {
     const response = await fetch(base + path, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'g5bus_session=test-session' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return { status: response.status, body: await response.json() };
@@ -30,6 +31,25 @@ test('parent CRUD API', async (t) => {
       assert.deepEqual(await request(), { status: 200, body: { success: true, data: [parent], count: 1 } });
       assert.deepEqual(await request('/PH001'), { status: 200, body: { success: true, data: parent } });
       assert.equal((await request('/missing')).status, 404);
+    });
+
+    await t.test('returns a parent dashboard scoped by linked parent or account', async () => {
+      const student = { student_id: 'HS001', name: 'Bé An', route_id: 'R01' };
+      const route = { route_id: 'R01', route_name: 'Tuyến 1', bus_id: 'BUS01' };
+      const notification = { id: 1, title: 'Nhắc nhở', content: 'Chuẩn bị đến trạm', status: 'unread' };
+      pool.query = async (sql) => {
+        if (sql.includes('FROM parent p')) return [[parent]];
+        if (sql.includes('FROM student s')) return [[student]];
+        if (sql.includes('FROM route r')) return [[route]];
+        if (sql.includes('FROM notification n')) return [[notification]];
+        throw new Error(`unexpected dashboard query: ${sql}`);
+      };
+      assert.deepEqual(await request('/dashboard?parentId=PH001'), {
+        status: 200,
+        body: { parent, students: [{ ...student, route }], notifications: [notification] },
+      });
+      assert.equal((await request('/dashboard')).status, 400);
+      assert.equal((await request('/dashboard?userId=0')).status, 400);
     });
 
     await t.test('creates and partially updates using supported fields', async () => {
@@ -133,7 +153,7 @@ test('parent CRUD API', async (t) => {
       assert.equal(released, true);
     });
   } finally {
-    pool.query = originalQuery;
+    restoreAuthSession();
     pool.getConnection = originalGetConnection;
     console.error = originalError;
     await new Promise(resolve => server.close(resolve));
