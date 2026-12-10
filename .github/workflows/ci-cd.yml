@@ -100,7 +100,12 @@ jobs:
         run: |
           docker compose -p g5bus-ci -f Project_CNPM_NEW/docker-compose.yml up -d --no-build --wait --wait-timeout 240 db backend frontend
           curl --fail --silent --show-error http://127.0.0.1:3000/ > /dev/null
-          curl --fail --silent --show-error http://127.0.0.1:3000/api/routes | node -e "let body = ''; process.stdin.on('data', chunk => body += chunk); process.stdin.on('end', () => { if (!Array.isArray(JSON.parse(body))) process.exit(1); });"
+          test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/routes)" = 401
+          cookies=$(mktemp)
+          trap 'rm -f "$cookies"' EXIT
+          curl --fail --silent --show-error -c "$cookies" -H 'Content-Type: application/json' \
+            -d '{"tai_khoan":"admin","matkhau":"g5bus"}' http://127.0.0.1:3000/api/signin > /dev/null
+          curl --fail --silent --show-error -b "$cookies" http://127.0.0.1:3000/api/routes | node -e "let body = ''; process.stdin.on('data', chunk => body += chunk); process.stdin.on('end', () => { if (!Array.isArray(JSON.parse(body))) process.exit(1); });"
 
       - name: Show Compose logs on failure
         if: failure()
