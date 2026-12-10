@@ -10,7 +10,7 @@ cần thay đổi thông tin database local; mặc định là `local_bus_passwo
 `bus_map`. MySQL từ máy host có thể truy cập tại `localhost:3307`.
 
 Image backend chạy bằng user `node` (không phải root).
-
+hello you
 ## Aiven cho backend trên Vercel
 
 Chỉ cấu hình thông tin Aiven trong Environment Variables của Vercel backend
