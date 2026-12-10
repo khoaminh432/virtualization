@@ -104,7 +104,7 @@ jobs:
           cookies=$(mktemp)
           trap 'rm -f "$cookies"' EXIT
           curl --fail --silent --show-error -c "$cookies" -H 'Content-Type: application/json' \
-            -d '{"tai_khoan":"admin","matkhau":"g5bus"}' http://127.0.0.1:3000/api/signin > /dev/null
+            -d '{"tai_khoan":"admin","matkhau":"demo123"}' http://127.0.0.1:3000/api/signin > /dev/null
           curl --fail --silent --show-error -b "$cookies" http://127.0.0.1:3000/api/routes | node -e "let body = ''; process.stdin.on('data', chunk => body += chunk); process.stdin.on('end', () => { if (!Array.isArray(JSON.parse(body))) process.exit(1); });"
 
       - name: Show Compose logs on failure
