@@ -35,6 +35,7 @@ test('database initialization expands only undersized route address columns', as
   console.log = () => {};
   try {
     await initializeDatabase();
+    assert.equal(queries.some(sql => sql.includes('CREATE TABLE IF NOT EXISTS auth_sessions')), true);
     assert.deepEqual(queries.filter(sql => sql.startsWith('ALTER TABLE route')), [
       'ALTER TABLE route MODIFY COLUMN `start_point` VARCHAR(1000) DEFAULT NULL',
     ]);

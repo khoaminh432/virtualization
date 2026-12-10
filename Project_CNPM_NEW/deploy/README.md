@@ -23,10 +23,29 @@ Nếu gặp lỗi `MISSING_SERVICE_CONFIG` cho container `app`, kiểm tra **Set
    | `DB_SSL_CA` | PEM CA nếu Aiven yêu cầu CA riêng (tùy chọn) |
 
 Không dùng `localhost`, `db` của Docker hoặc `DB_PORT_HOST` cho `DB_HOST`/`DB_PORT` trên Vercel. Vercel cần truy cập được database qua mạng; database phải cho phép kết nối từ ứng dụng Vercel.
+Trước khi deploy, chạy `backend/db/auth-sessions.sql` trên đúng database Aiven
+đã có bảng `users`, bằng MySQL client với tài khoản có quyền tạo bảng và khóa
+ngoại. Ví dụ trong MySQL client đã kết nối và chọn đúng database:
+
+```sql
+SOURCE backend\db\auth-sessions.sql;
+```
+
+Đường dẫn `SOURCE` được tính từ thư mục chạy MySQL client; điều chỉnh cho phù
+hợp hoặc mở file và chạy nội dung trong công cụ quản trị database. Lệnh có thể
+chạy lại và không xóa phiên hiện có. Vercel không chạy bước khởi tạo database,
+nên nếu thiếu bảng này, đăng nhập đúng mật khẩu sẽ lỗi 500. Các migration khác
+vẫn phải được thực hiện riêng trước khi deploy.
+
 3. Redeploy cả hai project sau khi đổi Root Directory hoặc Environment Variables. File `.env.example` trong repository không tự trở thành Environment Variables của Vercel.
 4. Kiểm tra API backend, ví dụ `https://virtualization-4xwk.vercel.app/api/routes`. Domain backend chỉ phục vụ API (truy cập `/` có thể trả `Cannot GET /`); frontend phải được triển khai ở project/domain riêng. Sau đó có thể kiểm tra lịch bằng `GET https://virtualization-4xwk.vercel.app/api/schedules?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`.
 
 Nếu API dữ liệu trả lỗi `ECONNREFUSED 127.0.0.1:3306`, backend chưa được cấu hình MySQL trên Vercel. Hãy đặt `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` và `DB_NAME` trong **backend project**, dùng địa chỉ MySQL có thể truy cập từ Internet; sau đó redeploy backend. Để frontend gọi backend khác domain, đặt `CORS_ORIGIN` bằng origin chính xác của frontend (ví dụ `https://<frontend>.vercel.app`, không kèm `/` hoặc đường dẫn), rồi redeploy backend.
+
+Nếu đăng nhập vẫn trả 500, xem `LOGIN ERROR` trong Vercel Functions logs.
+`ER_NO_SUCH_TABLE` có thể cho biết thiếu bảng; kiểm tra tên bảng trong log và
+chạy migration phù hợp. Lỗi kết nối, xác thực hoặc TLS cần được xử lý trong
+cấu hình Aiven/Vercel; không đưa thông tin đăng nhập database vào log công khai.
 
 Không đưa mật khẩu database vào Git hoặc vào biến `REACT_APP_*`; những biến có tiền tố này được đóng gói vào frontend.
 

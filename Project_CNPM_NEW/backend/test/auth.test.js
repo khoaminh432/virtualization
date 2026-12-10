@@ -32,6 +32,7 @@ test('sign-in upgrades legacy passwords and issues a hashed server session', asy
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tai_khoan: user.username, matkhau: user.password }),
     });
+
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.deepEqual(body.user, {
@@ -49,6 +50,20 @@ test('sign-in upgrades legacy passwords and issues a hashed server session', asy
     assert.notEqual(savedSession[0], body.token);
   } finally {
     restoreAuthSession();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('sign-in rejects requests without a JSON body', async () => {
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/signin`, {
+      method: 'POST',
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { message: 'Vui lòng nhập đầy đủ thông tin' });
+  } finally {
     await new Promise(resolve => server.close(resolve));
   }
 });

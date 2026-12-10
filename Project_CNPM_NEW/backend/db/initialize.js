@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const path = require('node:path');
 const mysql = require('mysql2/promise');
 const { getDatabaseOptions } = require('./config');
 
@@ -100,17 +101,8 @@ async function ensureSharedStops(connection, databaseName) {
 }
 
 async function ensureAuthSessions(connection) {
-  await connection.query(`
-    CREATE TABLE IF NOT EXISTS auth_sessions (
-      token_hash CHAR(64) NOT NULL PRIMARY KEY,
-      user_id INT NOT NULL,
-      expires_at DATETIME NOT NULL,
-      KEY auth_sessions_user_id (user_id),
-      KEY auth_sessions_expires_at (expires_at),
-      CONSTRAINT auth_sessions_user_fk FOREIGN KEY (user_id)
-        REFERENCES users(user_id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
-  `);
+  const sql = fs.readFileSync(path.join(__dirname, 'auth-sessions.sql'), 'utf8');
+  await connection.query(sql);
 }
 
 async function prepareDatabase(connection, schemaPath, databaseName) {

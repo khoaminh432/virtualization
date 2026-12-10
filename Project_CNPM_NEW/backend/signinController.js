@@ -5,7 +5,7 @@ const { createSession } = require('./auth');
 
 const login = async (req, res) => {
   try {
-    const { tai_khoan, matkhau } = req.body;
+    const { tai_khoan, matkhau } = req.body || {};
     if (typeof tai_khoan !== 'string' || typeof matkhau !== 'string') {
       return res.status(400).json({ message: 'Vui lòng nhập đầy đủ thông tin' });
     }
@@ -39,7 +39,7 @@ const login = async (req, res) => {
       }
     });
   } catch (err) {
-    console.error("LOGIN ERROR:", err.message);
+    console.error("LOGIN ERROR:", err.code || err.name, err.message);
     return res.status(500).json({ message: "Lỗi server" });
   }
 };
