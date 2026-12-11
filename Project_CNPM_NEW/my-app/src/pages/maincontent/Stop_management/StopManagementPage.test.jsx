@@ -11,8 +11,27 @@ jest.mock('../../../components/MapComponent', () => ({ onMapClick }) => (
 beforeEach(() => {
   jest.resetAllMocks();
   axiosClient.get.mockResolvedValue({ data: { success: true, data: [
-    { stop_id: 'S1', stop_name: 'Trạm A', address: 'Đường A', latitude: null, longitude: null, route_names: 'Tuyến 1, Tuyến 2' },
+    { stop_id: 'S1', stop_name: 'Trạm A', address: 'Đường A', latitude: 10.5, longitude: 106.6, route_names: 'Tuyến 1, Tuyến 2' },
+    { stop_id: 'S2', stop_name: 'Trạm B', address: 'Đường B', latitude: null, longitude: null, route_names: null },
   ] } });
+});
+
+test('summarizes stops and filters by route assignment and search', async () => {
+  render(<StopManagementPage />);
+  await screen.findByText('Trạm A');
+
+  expect(screen.getByText('Tổng số trạm')).toBeInTheDocument();
+  expect(screen.getByText('Đang phục vụ tuyến')).toBeInTheDocument();
+  expect(screen.getByText('Đã có tọa độ')).toBeInTheDocument();
+  expect(screen.getByLabelText('Tìm trạm')).toBeInTheDocument();
+  expect(screen.getByLabelText('Lọc theo tuyến')).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Lọc theo tuyến'), { target: { value: 'unassigned' } });
+  expect(screen.queryByText('Trạm A')).not.toBeInTheDocument();
+  expect(screen.getByText('Trạm B')).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Tìm trạm'), { target: { value: 'Đường A' } });
+  expect(screen.getByText('Không tìm thấy trạm phù hợp')).toBeInTheDocument();
 });
 
 test('creates a stop with coordinates selected from the map', async () => {
