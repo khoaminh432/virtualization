@@ -62,7 +62,7 @@ export default function Signin({ tenTK = "admin", setTenTK, matkhau = "demo123",
           />
         </div>
         <div className="login-form">
-          <h2>Loginnnnnn</h2>
+          <h2>Đăng nhập</h2>
           <input
             type="text"
             placeholder="Tên tài khoản"
