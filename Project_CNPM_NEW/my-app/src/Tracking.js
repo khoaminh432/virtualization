@@ -148,6 +148,9 @@ export default function Tracking() {
               const results = await resolveAddress(entry.address, isActive);
               if (!active) return;
               setSuggestions(previous => ({ ...previous, [entry.key]: results }));
+              if (results.length) {
+                setChoices(previous => ({ ...previous, [entry.key]: previous[entry.key] ?? 0 }));
+              }
             } catch (error) {
               console.error('Không thể tìm tọa độ:', error);
               if (active) setSuggestionErrors(previous => ({ ...previous, [entry.key]: true }));
@@ -171,7 +174,7 @@ export default function Tracking() {
     setSteps([]);
     setSummary(null);
     const missing = entries.filter(entry => !points.some(point => point.label === entry.label));
-    const notices = missing.length ? [`Chưa xác nhận tọa độ: ${missing.map(entry => entry.label).join(', ')}. Đường đi chỉ qua các điểm đã có tọa độ hoặc đã xác nhận.`] : [];
+    const notices = missing.length ? [`Chưa xác nhận tọa độ: ${missing.map(entry => entry.label).join(', ')}. Đường đi hiện chỉ gồm các điểm đã xác định vị trí.`] : [];
     if (!selectedRoute || routeLoading) {
       setWarnings(notices);
       return () => { active = false; };
@@ -280,7 +283,7 @@ export default function Tracking() {
           {stops.length ? <ol>{stops.map(stop => <li key={stop.stop_id}>{stop.stop_name || stop.stop_id}{stop.address && <div>{stop.address}</div>}</li>)}</ol> : !routeLoading && !routeError && <p>Tuyến chưa có trạm.</p>}
           {entries.filter(entry => !coordinates(entry.lat, entry.lng)).map(entry => (
             <div key={entry.key}>
-              <label htmlFor={`tracking-location-${entry.key}`}>{entry.label}: xác nhận vị trí</label>
+              <label htmlFor={`tracking-location-${entry.key}`}>{entry.label}: vị trí gợi ý</label>
               {suggestions[entry.key]?.length ? (
                 <select id={`tracking-location-${entry.key}`} value={choices[entry.key] ?? ''} onChange={event => setChoices(previous => ({ ...previous, [entry.key]: event.target.value }))}>
                   <option value="">Chưa xác nhận</option>

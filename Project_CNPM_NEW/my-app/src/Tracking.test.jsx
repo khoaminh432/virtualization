@@ -76,18 +76,23 @@ test('reports missing stop coordinates without placing a fake marker', async () 
   expect(screen.getByTestId('map')).toHaveTextContent('/ 0 /');
 });
 
-test('requires confirmation of geocoded addresses before routing through them', async () => {
+test('automatically uses geocoded route points and allows choosing another suggestion', async () => {
   routeAPI.getRouteStops.mockResolvedValue({ data: [
     { stop_id: 'P1', stop_name: 'Có tọa độ', latitude: 10.1, longitude: 106.1 },
     { stop_id: 'P2', stop_name: 'Cần xác nhận', address: 'Địa chỉ cần xác nhận' },
   ] });
-  searchAddress.mockResolvedValue([{ lat: '10.2', lon: '106.2', display_name: 'Gợi ý tại thành phố' }]);
+  searchAddress.mockResolvedValue([
+    { lat: '10.2', lon: '106.2', display_name: 'Gợi ý gần nhất' },
+    { lat: '10.3', lon: '106.3', display_name: 'Gợi ý thay thế' },
+  ]);
   render(<Tracking />);
-  const option = await screen.findByRole('option', { name: 'Gợi ý tại thành phố' }, { timeout: 3000 });
-  expect(createRoute).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Trạm 2: Cần xác nhận: xác nhận vị trí'), { target: { value: option.value } });
   await waitFor(() => expect(createRoute).toHaveBeenCalledWith(expect.objectContaining({
     destination: expect.objectContaining({ lat: 10.2, lng: 106.2 }),
+  })), { timeout: 3000 });
+  const locationSelect = await screen.findByLabelText('Trạm 2: Cần xác nhận: vị trí gợi ý');
+  fireEvent.change(locationSelect, { target: { value: '1' } });
+  await waitFor(() => expect(createRoute).toHaveBeenLastCalledWith(expect.objectContaining({
+    destination: expect.objectContaining({ lat: 10.3, lng: 106.3 }),
   })));
 });
 
