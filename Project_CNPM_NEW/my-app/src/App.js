@@ -8,8 +8,8 @@ import { apiUrl, setAuthToken } from "./api/apiConfig";
 
 function App() {
   const [user, setUser] = useState(null); // lưu object user
-  const [tenTK, setTenTK] = useState(""); // username
-  const [matkhau, setMatkhau] = useState(""); // password
+  const [tenTK, setTenTK] = useState("admin"); // username
+  const [matkhau, setMatkhau] = useState("demo123"); // password
   const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {

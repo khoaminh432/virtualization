@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import "./App.css";
 import { apiFetch, apiUrl } from "./api/apiConfig";
 
-export default function Signin({ tenTK, setTenTK, matkhau, setMatkhau, onLogin }) {
+export default function Signin({ tenTK = "admin", setTenTK, matkhau = "demo123", setMatkhau, onLogin }) {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const busStopImageUrl = `${process.env.PUBLIC_URL}/img/Rectangle%201.png`;
