@@ -28,7 +28,10 @@ router.get('/', async (req, res) => {
   try {
     const [stops] = await pool.query(`
       SELECT bs.stop_id, bs.stop_name, bs.address, bs.latitude, bs.longitude,
-        GROUP_CONCAT(r.route_name ORDER BY r.route_name SEPARATOR ', ') AS route_names
+        GROUP_CONCAT(r.route_name ORDER BY r.route_name SEPARATOR ', ') AS route_names,
+        COUNT(DISTINCT rs.route_id) AS route_count,
+        (SELECT COUNT(DISTINCT s.student_id) FROM student s
+         WHERE s.stop_id = bs.stop_id OR s.dropoff_stop_id = bs.stop_id) AS student_count
       FROM bus_stop bs
       LEFT JOIN route_stop rs ON rs.stop_id = bs.stop_id
       LEFT JOIN route r ON r.route_id = rs.route_id
